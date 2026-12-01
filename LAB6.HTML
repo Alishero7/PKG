@@ -1,0 +1,1802 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Telemetry CAD · Лабораторная работа №6 — Зубчатый фланец (Z-буфер + UV + Фонг)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #111214;
+      color: #e4e4e7;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    .font-mono-code {
+      font-family: 'Fira Code', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #16181c; }
+    ::-webkit-scrollbar-thumb { background: #32363f; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4a505d; }
+
+    canvas.viewport-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Приборные ползунки */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: #2b2e36;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #111214;
+      box-shadow: 0 0 0 1px #f59e0b;
+      cursor: pointer;
+    }
+    input[type="range"].teal-slider::-webkit-slider-thumb {
+      background: #14b8a6;
+      box-shadow: 0 0 0 1px #14b8a6;
+    }
+
+    /* Полноэкранный режим для любого из 4 окон */
+    .viewport-card.is-fullscreen {
+      position: fixed;
+      inset: 14px;
+      z-index: 60;
+      border-radius: 12px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.9);
+      border: 1.5px solid #f59e0b;
+      background-color: #14161a;
+    }
+    .viewport-card.is-fullscreen .canvas-wrap {
+      min-height: 0;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#111214] text-zinc-100 select-none">
+  <div id="fullscreenBackdrop" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm"></div>
+
+  <!-- ВЕРХНЯЯ ПАНЕЛЬ ТЕЛЕМЕТРИИ -->
+  <header class="border-b border-[#272a30] bg-[#16181c] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-400 font-mono-code font-semibold text-xs">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span>LAB·06</span>
+      </div>
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-zinc-100">
+            Асимметричный зубчатый фланец · Попиксельный Z-буфер, UV-текстура и свет Фонга
+          </h1>
+          <span class="px-2 py-0.5 rounded text-[11px] font-mono-code bg-teal-500/10 text-teal-300 border border-teal-500/30">
+            χ = V − E + F = 0
+          </span>
+        </div>
+        <p class="text-[11px] text-zinc-400">
+          Нажмите на заголовок любого канала <span class="font-mono-code text-zinc-300">[CH-01..04]</span> для полноэкранного режима · <span class="font-mono-code text-amber-400">Esc</span> — возврат
+        </p>
+      </div>
+    </div>
+
+    <!-- Генератор Seed и режимы отрисовки -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <div class="flex items-center rounded-lg bg-[#111214] border border-[#2b2e36] p-0.5">
+        <button
+          data-mode="wireframe"
+          class="mode-btn px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+        >
+          Каркас
+        </button>
+        <button
+          data-mode="culling"
+          class="mode-btn px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+        >
+          Culling
+        </button>
+        <button
+          data-mode="zbuffer"
+          class="mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-amber-500 text-zinc-950 transition cursor-pointer"
+        >
+          Z-Буфер + UV + L
+        </button>
+      </div>
+
+      <div class="h-5 w-[1px] bg-[#2b2e36] hidden sm:block"></div>
+
+      <label class="text-xs text-zinc-400 flex items-center gap-1.5 bg-[#111214] border border-[#2b2e36] rounded-lg px-2.5 py-1">
+        <span class="font-mono-code text-[11px]">SEED</span>
+        <input
+          id="seedInput"
+          type="number"
+          value="202606"
+          class="w-20 bg-transparent text-amber-400 font-mono-code font-semibold text-xs focus:outline-none"
+        />
+      </label>
+
+      <label class="text-xs text-zinc-400 flex items-center gap-1.5 bg-[#111214] border border-[#2b2e36] rounded-lg px-2.5 py-1" title="Число слоёв по оси Z">
+        <span class="font-mono-code text-[11px]">Z-СЛОИ</span>
+        <select id="slicesSelect" class="bg-transparent text-teal-300 font-mono-code font-semibold text-xs focus:outline-none cursor-pointer">
+          <option value="4" class="bg-zinc-900">4</option>
+          <option value="8" selected class="bg-zinc-900">8</option>
+          <option value="12" class="bg-zinc-900">12</option>
+          <option value="16" class="bg-zinc-900">16</option>
+        </select>
+      </label>
+
+      <button
+        id="randomSeedBtn"
+        type="button"
+        class="px-2.5 py-1.5 rounded-lg bg-[#22252b] hover:bg-[#2c3038] border border-[#32363f] text-xs font-medium text-zinc-200 transition cursor-pointer"
+      >
+        Новый Seed
+      </button>
+      <button
+        id="generateBtn"
+        type="button"
+        class="px-3.5 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-zinc-950 font-semibold text-xs transition cursor-pointer"
+      >
+        Обновить
+      </button>
+    </div>
+  </header>
+
+  <!-- ОСНОВНОЙ ЭКРАН: СВЕРХУ 4 КАНАЛА ВИЗУАЛИЗАЦИИ, СНИЗУ ИНЖЕНЕРНАЯ КОНСОЛЬ -->
+  <main class="flex-1 flex flex-col p-3 gap-3 min-h-0">
+    <!-- ВЕРХНИЙ БЛОК: ГЛАВНЫЙ 3D-МОНИТОР (СЛЕВА) + 3 ОРТОГОНАЛЬНЫХ МОНИТОРА (СПРАВА) -->
+    <section class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-[380px]">
+      <!-- CH-01: Перспектива -->
+      <div id="card-persp" data-vp="persp" class="viewport-card lg:col-span-7 rounded-xl border border-[#2a2d34] bg-[#16181c] overflow-hidden flex flex-col">
+        <div class="vp-header px-3 py-2 border-b border-[#262930] bg-[#191b20] flex items-center justify-between gap-2 cursor-pointer">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-mono-code text-[10px] font-semibold">CH-01</span>
+            <span class="text-xs font-semibold text-zinc-200 truncate">Перспективная камера (P·V·M + Точечный свет L)</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              id="autoSpinBtn"
+              type="button"
+              class="px-2.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[10px] font-mono-code font-medium transition cursor-pointer"
+            >
+              ▶ Вращать P₁P₂
+            </button>
+            <span id="renderStatsBadge" class="px-1.5 py-0.5 rounded bg-[#111214] text-[10px] font-mono-code text-zinc-400">0 мс</span>
+            <button
+              type="button"
+              data-expand-vp="persp"
+              class="expand-btn px-2 py-0.5 rounded bg-[#24272e] hover:bg-amber-500/20 border border-[#343842] text-zinc-300 hover:text-amber-300 text-[10px] font-mono-code transition cursor-pointer"
+            >
+              ⛶ Экран
+            </button>
+            <button
+              type="button"
+              data-exit-vp="persp"
+              class="exit-fs-btn hidden px-2.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-200 text-[11px] font-semibold transition cursor-pointer"
+            >
+              ✕ Выход
+            </button>
+          </div>
+        </div>
+        <div class="canvas-wrap relative flex-1 min-h-[260px] bg-[#0d0e10]">
+          <canvas id="canvasPersp" class="viewport-canvas cursor-grab active:cursor-grabbing"></canvas>
+          <div class="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[10px] font-mono-code text-zinc-400 bg-[#14161a]/90 backdrop-blur px-2.5 py-1 rounded-md border border-[#2a2d34]">
+            <span>ЛКМ: орбита · Колесо: зум · Сфера L: источник света</span>
+            <span id="camInfoText" class="text-amber-400">r: 310</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Правый стек из 3 ортогональных проекций -->
+      <div class="lg:col-span-5 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 lg:grid-rows-3 gap-3 min-h-[300px]">
+        <!-- CH-02: Oxy -->
+        <div id="card-oxy" data-vp="oxy" class="viewport-card rounded-xl border border-[#2a2d34] bg-[#16181c] overflow-hidden flex flex-col">
+          <div class="vp-header px-2.5 py-1.5 border-b border-[#262930] bg-[#191b20] flex items-center justify-between gap-2 cursor-pointer">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 font-mono-code text-[10px] font-semibold">CH-02</span>
+              <span class="text-xs font-semibold text-zinc-200 truncate">Орт. Oxy — Вид спереди</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[10px] font-mono-code text-teal-400">X → · Y ↑</span>
+              <button type="button" data-expand-vp="oxy" class="expand-btn px-1.5 py-0.5 rounded bg-[#24272e] border border-[#343842] text-zinc-300 text-[10px] font-mono-code cursor-pointer">⛶</button>
+              <button type="button" data-exit-vp="oxy" class="exit-fs-btn hidden px-2.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[11px] font-semibold cursor-pointer">✕ Выход</button>
+            </div>
+          </div>
+          <div class="canvas-wrap relative flex-1 min-h-[110px] bg-[#0d0e10]">
+            <canvas id="canvasOxy" class="viewport-canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- CH-03: Oxz -->
+        <div id="card-oxz" data-vp="oxz" class="viewport-card rounded-xl border border-[#2a2d34] bg-[#16181c] overflow-hidden flex flex-col">
+          <div class="vp-header px-2.5 py-1.5 border-b border-[#262930] bg-[#191b20] flex items-center justify-between gap-2 cursor-pointer">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-mono-code text-[10px] font-semibold">CH-03</span>
+              <span class="text-xs font-semibold text-zinc-200 truncate">Орт. Oxz — Вид сверху</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[10px] font-mono-code text-amber-400">X → · Z ↑</span>
+              <button type="button" data-expand-vp="oxz" class="expand-btn px-1.5 py-0.5 rounded bg-[#24272e] border border-[#343842] text-zinc-300 text-[10px] font-mono-code cursor-pointer">⛶</button>
+              <button type="button" data-exit-vp="oxz" class="exit-fs-btn hidden px-2.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[11px] font-semibold cursor-pointer">✕ Выход</button>
+            </div>
+          </div>
+          <div class="canvas-wrap relative flex-1 min-h-[110px] bg-[#0d0e10]">
+            <canvas id="canvasOxz" class="viewport-canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- CH-04: Oyz -->
+        <div id="card-oyz" data-vp="oyz" class="viewport-card rounded-xl border border-[#2a2d34] bg-[#16181c] overflow-hidden flex flex-col">
+          <div class="vp-header px-2.5 py-1.5 border-b border-[#262930] bg-[#191b20] flex items-center justify-between gap-2 cursor-pointer">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono-code text-[10px] font-semibold">CH-04</span>
+              <span class="text-xs font-semibold text-zinc-200 truncate">Орт. Oyz — Вид сбоку</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[10px] font-mono-code text-sky-400">Y → · Z ↑</span>
+              <button type="button" data-expand-vp="oyz" class="expand-btn px-1.5 py-0.5 rounded bg-[#24272e] border border-[#343842] text-zinc-300 text-[10px] font-mono-code cursor-pointer">⛶</button>
+              <button type="button" data-exit-vp="oyz" class="exit-fs-btn hidden px-2.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[11px] font-semibold cursor-pointer">✕ Выход</button>
+            </div>
+          </div>
+          <div class="canvas-wrap relative flex-1 min-h-[110px] bg-[#0d0e10]">
+            <canvas id="canvasOyz" class="viewport-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- НИЖНЯЯ ПРИБОРНАЯ КОНСОЛЬ УПРАВЛЕНИЯ (4 МОДУЛЯ В РЯД) -->
+    <section class="rounded-xl border border-[#2a2d34] bg-[#16181c] p-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <!-- МОДУЛЬ 1: UV-текстура и Свет -->
+        <div class="rounded-lg border border-[#262930] bg-[#121316] p-3 flex flex-col justify-between space-y-2.5">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-teal-400">01 · UV-текстура &amp; Свет</span>
+              <span id="textureNameLabel" class="text-[10px] font-mono-code text-zinc-400">Шлифованная сталь</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-tex="metal" class="tex-btn py-1 px-2 rounded text-[11px] font-semibold bg-teal-500 text-zinc-950 transition cursor-pointer">
+                Шлиф. сталь
+              </button>
+              <button data-tex="lathe" class="tex-btn py-1 px-2 rounded text-[11px] font-medium bg-[#1d2026] text-zinc-300 border border-[#2c303a] hover:border-zinc-500 transition cursor-pointer">
+                Токарная
+              </button>
+              <button data-tex="checker" class="tex-btn py-1 px-2 rounded text-[11px] font-medium bg-[#1d2026] text-zinc-300 border border-[#2c303a] hover:border-zinc-500 transition cursor-pointer">
+                UV-сетка
+              </button>
+              <button data-tex="none" class="tex-btn py-1 px-2 rounded text-[11px] font-medium bg-[#1d2026] text-zinc-300 border border-[#2c303a] hover:border-zinc-500 transition cursor-pointer">
+                Без текстуры
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <label class="text-[10px] text-zinc-400 space-y-1">
+                <div class="flex justify-between"><span>UV-микс</span><span id="texStrengthVal" class="font-mono-code text-zinc-200">0.95</span></div>
+                <input id="texStrengthRange" type="range" min="0" max="1" step="0.05" value="0.95" class="w-full teal-slider" />
+              </label>
+              <label class="text-[10px] text-zinc-400 space-y-1">
+                <div class="flex justify-between"><span>Блик Фонга</span><span id="specVal" class="font-mono-code text-zinc-200">0.75</span></div>
+                <input id="specRange" type="range" min="0" max="1" step="0.05" value="0.75" class="w-full" />
+              </label>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[#22252c] space-y-1.5">
+            <div class="flex justify-between text-[10px] font-mono-code text-amber-400">
+              <span>Свет L(x, y, z)</span>
+              <span id="lightPosText">(140, 160, 210)</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="text-[10px] font-mono-code text-zinc-500">Lx<input id="lxRange" type="range" min="-280" max="280" step="5" value="140" class="w-full" /></label>
+              <label class="text-[10px] font-mono-code text-zinc-500">Ly<input id="lyRange" type="range" min="-280" max="280" step="5" value="160" class="w-full" /></label>
+              <label class="text-[10px] font-mono-code text-zinc-500">Lz<input id="lzRange" type="range" min="-280" max="280" step="5" value="210" class="w-full" /></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- МОДУЛЬ 2: Перенос, Масштаб и Поворот -->
+        <div class="rounded-lg border border-[#262930] bg-[#121316] p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-zinc-200">02 · Аффинные T · S · R</span>
+            <button id="resetTransformsBtn" type="button" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[10px] font-mono-code cursor-pointer">
+              Сброс
+            </button>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[10px] text-zinc-400">
+              <span>Перенос (Tx, Ty, Tz)</span>
+              <span id="valTranslate" class="font-mono-code text-zinc-200">0, 0, 0</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="txRange" type="range" min="-120" max="120" step="1" value="0" class="w-full teal-slider" title="Tx" />
+              <input id="tyRange" type="range" min="-120" max="120" step="1" value="0" class="w-full teal-slider" title="Ty" />
+              <input id="tzRange" type="range" min="-120" max="120" step="1" value="0" class="w-full teal-slider" title="Tz" />
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[10px] text-zinc-400">
+              <span>Масштаб (Sx, Sy, Sz)</span>
+              <span id="valScale" class="font-mono-code text-teal-300">1.00, 1.00, 1.00</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="sxRange" type="range" min="-1.8" max="1.8" step="0.05" value="1" class="w-full teal-slider" title="Sx" />
+              <input id="syRange" type="range" min="-1.8" max="1.8" step="0.05" value="1" class="w-full teal-slider" title="Sy" />
+              <input id="szRange" type="range" min="-1.8" max="1.8" step="0.05" value="1" class="w-full teal-slider" title="Sz" />
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[10px] text-zinc-400">
+              <span>Поворот (Rx, Ry, Rz)</span>
+              <span id="valRotAxis" class="font-mono-code text-zinc-200">0°, 0°, 0°</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="rxRange" type="range" min="-180" max="180" step="1" value="0" class="w-full" title="Rx" />
+              <input id="ryRange" type="range" min="-180" max="180" step="1" value="0" class="w-full" title="Ry" />
+              <input id="rzRange" type="range" min="-180" max="180" step="1" value="0" class="w-full" title="Rz" />
+            </div>
+          </div>
+
+          <div class="pt-1 flex items-center justify-between">
+            <button id="mirrorXBtn" type="button" class="px-2 py-0.5 rounded bg-[#1d2026] hover:bg-[#272b33] border border-[#2f333d] text-[10px] font-mono-code text-amber-300 cursor-pointer">
+              Отразить X (Sx = −1)
+            </button>
+            <span class="text-[10px] text-zinc-500">Авто-нормали при det &lt; 0</span>
+          </div>
+        </div>
+
+        <!-- МОДУЛЬ 3: Вращение вокруг произвольной оси P1 -> P2 -->
+        <div class="rounded-lg border border-[#262930] bg-[#121316] p-3 flex flex-col justify-between space-y-2">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-amber-400">03 · Ось P₁ → P₂</span>
+              <span id="valArbitraryAngle" class="text-xs font-mono-code font-bold text-amber-300">θ = 0°</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-[10px]">
+              <div class="bg-[#181a1f] p-2 rounded border border-[#262930] space-y-1">
+                <div class="font-mono-code text-zinc-400">P₁ (x₁, y₁, z₁)</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <input id="p1x" type="number" step="5" value="65" class="w-full px-1 py-0.5 rounded bg-[#111214] border border-[#2d313a] text-zinc-200 font-mono-code" />
+                  <input id="p1y" type="number" step="5" value="0" class="w-full px-1 py-0.5 rounded bg-[#111214] border border-[#2d313a] text-zinc-200 font-mono-code" />
+                  <input id="p1z" type="number" step="5" value="-25" class="w-full px-1 py-0.5 rounded bg-[#111214] border border-[#2d313a] text-zinc-200 font-mono-code" />
+                </div>
+              </div>
+              <div class="bg-[#181a1f] p-2 rounded border border-[#262930] space-y-1">
+                <div class="font-mono-code text-zinc-400">P₂ (x₂, y₂, z₂)</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <input id="p2x" type="number" step="5" value="65" class="w-full px-1 py-0.5 rounded bg-[#111214] border border-[#2d313a] text-zinc-200 font-mono-code" />
+                  <input id="p2y" type="number" step="5" value="95" class="w-full px-1 py-0.5 rounded bg-[#111214] border border-[#2d313a] text-zinc-200 font-mono-code" />
+                  <input id="p2z" type="number" step="5" value="115" class="w-full px-1 py-0.5 rounded bg-[#111214] border border-[#2d313a] text-zinc-200 font-mono-code" />
+                </div>
+              </div>
+            </div>
+
+            <label class="text-[10px] text-zinc-400 flex flex-col gap-1">
+              <span>Угол θ вокруг произвольной прямой:</span>
+              <input id="arbAngleRange" type="range" min="-180" max="180" step="1" value="0" class="w-full" />
+            </label>
+          </div>
+
+          <div class="text-[10px] font-mono-code text-zinc-400 bg-[#181a1f] px-2 py-1.5 rounded border border-[#262930] truncate">
+            û = <span id="axisUnitText" class="text-amber-300">(0.00, 0.56, 0.83)</span>
+          </div>
+        </div>
+
+        <!-- МОДУЛЬ 4: Эйлер, Чексумма и Матрица 4x4 -->
+        <div class="rounded-lg border border-[#262930] bg-[#121316] p-3 flex flex-col justify-between space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-teal-400">04 · Телеметрия &amp; Матрица</span>
+            <div class="flex gap-1">
+              <button data-subtab="stats" class="subtab-btn px-2 py-0.5 rounded text-[10px] font-mono-code bg-teal-500/20 text-teal-300 border border-teal-500/40 cursor-pointer">
+                Эйлер
+              </button>
+              <button data-subtab="mat" class="subtab-btn px-2 py-0.5 rounded text-[10px] font-mono-code text-zinc-400 hover:text-zinc-200 cursor-pointer">
+                4×4
+              </button>
+            </div>
+          </div>
+
+          <!-- Подвкладка Эйлера и параметров -->
+          <div id="subpanel-stats" class="space-y-2">
+            <div class="grid grid-cols-4 gap-1 text-center font-mono-code">
+              <div class="bg-[#181a1f] border border-[#262930] rounded py-1">
+                <div class="text-[9px] text-zinc-500">V</div>
+                <div id="statV" class="text-xs font-bold text-zinc-100">0</div>
+              </div>
+              <div class="bg-[#181a1f] border border-[#262930] rounded py-1">
+                <div class="text-[9px] text-zinc-500">E</div>
+                <div id="statE" class="text-xs font-bold text-zinc-100">0</div>
+              </div>
+              <div class="bg-[#181a1f] border border-[#262930] rounded py-1">
+                <div class="text-[9px] text-zinc-500">F</div>
+                <div id="statF" class="text-xs font-bold text-zinc-100">0</div>
+              </div>
+              <div class="bg-[#181a1f] border border-[#262930] rounded py-1">
+                <div class="text-[9px] text-zinc-500">V-E+F</div>
+                <div id="statEuler" class="text-xs font-bold text-teal-400">0</div>
+              </div>
+            </div>
+
+            <div class="text-[10px] font-mono-code space-y-1 bg-[#181a1f] p-2 rounded border border-[#262930]">
+              <div class="flex justify-between">
+                <span class="text-zinc-400">Центр масс:</span>
+                <span id="statCentroid" class="text-amber-300">(0.0, 0.0, 0.0)</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-zinc-400">Площадь S:</span>
+                <span id="statArea" class="text-teal-300">0.0 ед²</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-zinc-400">Параметры:</span>
+                <span id="compactSeedSummary" class="text-zinc-200">N=6, M=4, H=60</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Подвкладка Матрицы 4x4 -->
+          <div id="subpanel-mat" class="hidden space-y-1.5">
+            <div class="flex justify-between items-center text-[10px] font-mono-code">
+              <span class="text-zinc-400">Матрица M:</span>
+              <span id="detBadge" class="text-teal-300">det(M) = 1.000</span>
+            </div>
+            <div id="modelMatrixGrid" class="grid grid-cols-4 gap-1 font-mono-code text-[10px] bg-[#181a1f] p-1.5 rounded border border-[#262930]"></div>
+            <div id="nonCommutativityBox" class="text-[9px] font-mono-code text-amber-300/90 truncate"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const Mat4 = {
+      identity() {
+        return [
+          1, 0, 0, 0,
+          0, 1, 0, 0,
+          0, 0, 1, 0,
+          0, 0, 0, 1,
+        ];
+      },
+
+      multiply(a, b) {
+        const out = new Array(16).fill(0);
+        for (let row = 0; row < 4; row++) {
+          const rOffset = row * 4;
+          for (let col = 0; col < 4; col++) {
+            out[rOffset + col] =
+              a[rOffset + 0] * b[0 * 4 + col] +
+              a[rOffset + 1] * b[1 * 4 + col] +
+              a[rOffset + 2] * b[2 * 4 + col] +
+              a[rOffset + 3] * b[3 * 4 + col];
+          }
+        }
+        return out;
+      },
+
+      multiplyVec4(m, v) {
+        return [
+          m[0] * v[0] + m[1] * v[1] + m[2] * v[2] + m[3] * v[3],
+          m[4] * v[0] + m[5] * v[1] + m[6] * v[2] + m[7] * v[3],
+          m[8] * v[0] + m[9] * v[1] + m[10] * v[2] + m[11] * v[3],
+          m[12] * v[0] + m[13] * v[1] + m[14] * v[2] + m[15] * v[3],
+        ];
+      },
+
+      transformPoint(m, pt) {
+        const res = Mat4.multiplyVec4(m, [pt[0], pt[1], pt[2], pt[3] ?? 1]);
+        if (Math.abs(res[3]) > 1e-9 && res[3] !== 1) {
+          return [res[0] / res[3], res[1] / res[3], res[2] / res[3], 1];
+        }
+        return [res[0], res[1], res[2], res[3]];
+      },
+
+      determinant(m) {
+        const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3];
+        const a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7];
+        const a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11];
+        const a30 = m[12], a31 = m[13], a32 = m[14], a33 = m[15];
+
+        const b00 = a00 * a11 - a01 * a10;
+        const b01 = a00 * a12 - a02 * a10;
+        const b02 = a00 * a13 - a03 * a10;
+        const b03 = a01 * a12 - a02 * a11;
+        const b04 = a01 * a13 - a03 * a11;
+        const b05 = a02 * a13 - a03 * a12;
+        const b06 = a20 * a31 - a21 * a30;
+        const b07 = a20 * a32 - a22 * a30;
+        const b08 = a20 * a33 - a23 * a30;
+        const b09 = a21 * a32 - a22 * a31;
+        const b10 = a21 * a33 - a23 * a31;
+        const b11 = a22 * a33 - a23 * a32;
+
+        return b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+      },
+
+      translation(tx, ty, tz) {
+        return [
+          1, 0, 0, tx,
+          0, 1, 0, ty,
+          0, 0, 1, tz,
+          0, 0, 0, 1,
+        ];
+      },
+
+      scaling(sx, sy, sz) {
+        return [
+          sx, 0, 0, 0,
+          0, sy, 0, 0,
+          0, 0, sz, 0,
+          0, 0, 0, 1,
+        ];
+      },
+
+      rotationX(rad) {
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        return [
+          1, 0, 0, 0,
+          0, c, -s, 0,
+          0, s, c, 0,
+          0, 0, 0, 1,
+        ];
+      },
+
+      rotationY(rad) {
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        return [
+          c, 0, s, 0,
+          0, 1, 0, 0,
+          -s, 0, c, 0,
+          0, 0, 0, 1,
+        ];
+      },
+
+      rotationZ(rad) {
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        return [
+          c, -s, 0, 0,
+          s, c, 0, 0,
+          0, 0, 1, 0,
+          0, 0, 0, 1,
+        ];
+      },
+
+      rotationAxisAngle(u, rad) {
+        const [x, y, z] = u;
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        const t = 1 - c;
+
+        return [
+          t * x * x + c,     t * x * y - s * z, t * x * z + s * y, 0,
+          t * x * y + s * z, t * y * y + c,     t * y * z - s * x, 0,
+          t * x * z - s * y, t * y * z + s * x, t * z * z + c,     0,
+          0,                 0,                 0,                 1,
+        ];
+      },
+
+      rotationAroundLine(p1, p2, angleRad) {
+        const dx = p2[0] - p1[0];
+        const dy = p2[1] - p1[1];
+        const dz = p2[2] - p1[2];
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1e-7) {
+          return { matrix: Mat4.identity(), unitAxis: [0, 0, 1], valid: false };
+        }
+        const u = [dx / len, dy / len, dz / len];
+        const tToOrigin = Mat4.translation(-p1[0], -p1[1], -p1[2]);
+        const rot = Mat4.rotationAxisAngle(u, angleRad);
+        const tBack = Mat4.translation(p1[0], p1[1], p1[2]);
+        const matrix = Mat4.multiply(tBack, Mat4.multiply(rot, tToOrigin));
+        return { matrix, unitAxis: u, valid: true };
+      },
+
+      lookAt(eye, target, upHint) {
+        const f = Vec3.normalize(Vec3.sub(target, eye));
+        const s = Vec3.normalize(Vec3.cross(f, upHint));
+        const u = Vec3.cross(s, f);
+
+        return [
+          s[0],  s[1],  s[2],  -Vec3.dot(s, eye),
+          u[0],  u[1],  u[2],  -Vec3.dot(u, eye),
+          -f[0], -f[1], -f[2],  Vec3.dot(f, eye),
+          0,     0,     0,      1,
+        ];
+      },
+
+      perspective(fovRad, aspect, near, far) {
+        const f = 1.0 / Math.tan(fovRad / 2);
+        const nf = 1.0 / (near - far);
+        return [
+          f / aspect, 0, 0,              0,
+          0,          f, 0,              0,
+          0,          0, (far + near)*nf, 2 * far * near * nf,
+          0,          0, -1,             0,
+        ];
+      },
+    };
+
+    const Vec3 = {
+      add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; },
+      sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; },
+      scale(v, s) { return [v[0] * s, v[1] * s, v[2] * s]; },
+      dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; },
+      cross(a, b) {
+        return [
+          a[1] * b[2] - a[2] * b[1],
+          a[2] * b[0] - a[0] * b[2],
+          a[0] * b[1] - a[1] * b[0],
+        ];
+      },
+      length(v) { return Math.hypot(v[0], v[1], v[2]); },
+      normalize(v) {
+        const l = Math.hypot(v[0], v[1], v[2]);
+        if (l < 1e-12) return [0, 0, 0];
+        return [v[0] / l, v[1] / l, v[2] / l];
+      },
+    };
+
+    function createSeededRandom(seedInt) {
+      let a = (Number(seedInt) | 0) >>> 0;
+      return function rand() {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function randRange(rng, min, max) { return min + (max - min) * rng(); }
+    function randInt(rng, min, max) { return Math.floor(min + (max - min + 1) * rng()); }
+
+    function triangulateCapWithSingleHole(outer2D, hole2D, outerIndices, holeIndices, isTopCap) {
+      const nOut = outer2D.length;
+      const nHole = hole2D.length;
+      if (nOut < 3 || nHole < 3) return [];
+
+      let cx = 0, cy = 0;
+      for (const [hx, hy] of hole2D) { cx += hx; cy += hy; }
+      cx /= nHole;
+      cy /= nHole;
+
+      const outSorted = outer2D
+        .map((pt, i) => ({
+          pt,
+          idx: outerIndices[i],
+          ang: Math.atan2(pt[1] - cy, pt[0] - cx),
+        }))
+        .sort((a, b) => a.ang - b.ang);
+
+      const holeSorted = hole2D
+        .map((pt, j) => ({
+          pt,
+          idx: holeIndices[j],
+          ang: Math.atan2(pt[1] - cy, pt[0] - cx),
+        }))
+        .sort((a, b) => a.ang - b.ang);
+
+      const events = [];
+      for (let i = 0; i < nOut; i++) {
+        events.push({ kind: 'out', i, ang: outSorted[i].ang });
+      }
+      for (let j = 0; j < nHole; j++) {
+        events.push({ kind: 'hole', j, ang: holeSorted[j].ang });
+      }
+      events.sort((a, b) => a.ang - b.ang);
+
+      const tris = [];
+      const addOriented = (a, b, c, pa, pb, pc) => {
+        if (a === b || b === c || a === c) return;
+        const cross2 = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
+        if (Math.abs(cross2) < 1e-6) return;
+        if (isTopCap) {
+          tris.push(cross2 > 0 ? [a, b, c] : [a, c, b]);
+        } else {
+          tris.push(cross2 < 0 ? [a, b, c] : [a, c, b]);
+        }
+      };
+
+      let curOut = 0;
+      let curHole = 0;
+      for (let e = 0; e < events.length; e++) {
+        const ev = events[e];
+        const o0 = curOut % nOut;
+        const o1 = (curOut + 1) % nOut;
+        const h0 = curHole % nHole;
+        const h1 = (curHole + 1) % nHole;
+
+        const po0 = outSorted[o0].pt, po1 = outSorted[o1].pt;
+        const ph0 = holeSorted[h0].pt, ph1 = holeSorted[h1].pt;
+        const io0 = outSorted[o0].idx, io1 = outSorted[o1].idx;
+        const ih0 = holeSorted[h0].idx, ih1 = holeSorted[h1].idx;
+
+        if (ev.kind === 'out') {
+          addOriented(io0, io1, ih0, po0, po1, ph0);
+          curOut = (curOut + 1) % nOut;
+        } else {
+          addOriented(io0, ih1, ih0, po0, ph1, ph0);
+          curHole = (curHole + 1) % nHole;
+        }
+      }
+
+      return tris;
+    }
+
+    function generateComplexFlangeFromSeed(seedValue, zSlices) {
+      const rng = createSeededRandom(seedValue);
+
+      const holeCount = 1;
+      const N = randInt(rng, 5, 8);
+      const M = randInt(rng, 3, 6);
+      const R_out = 100;
+      const R_in = Number(randRange(rng, 62, 76).toFixed(2));
+      const R_shoulder = Number(((R_out + R_in) * 0.5).toFixed(2));
+      const r_hole = Number(randRange(rng, 24, Math.min(34, 0.52 * R_in)).toFixed(2));
+      const H = Number(randRange(rng, 45, 80).toFixed(2));
+      const twistDeg = Number(randRange(rng, 0, 12).toFixed(2));
+      const twistRad = (twistDeg * Math.PI) / 180;
+      const k_taper = Number(randRange(rng, 0.88, 0.97).toFixed(3));
+
+      const sector = (2 * Math.PI) / N;
+      const baseOuter2D = [];
+      for (let i = 0; i < N; i++) {
+        const a0 = i * sector;
+        const pts = [
+          [R_in, a0 + sector * 0.04],
+          [R_in, a0 + sector * 0.16],
+          [R_shoulder, a0 + sector * 0.24],
+          [R_out, a0 + sector * 0.34],
+          [R_out, a0 + sector * 0.54],
+          [R_shoulder, a0 + sector * 0.64],
+          [R_in, a0 + sector * 0.72],
+          [R_in, a0 + sector * 0.92],
+        ];
+        for (const [r, ang] of pts) {
+          baseOuter2D.push([r * Math.cos(ang), r * Math.sin(ang)]);
+        }
+      }
+
+      const dx = 0;
+      const dy = 0;
+
+      const baseHole2D = [];
+      for (let j = 0; j < M; j++) {
+        const a = (j * 2 * Math.PI) / M;
+        baseHole2D.push([dx + r_hole * Math.cos(a), dy + r_hole * Math.sin(a)]);
+      }
+
+      const K = Math.max(1, zSlices);
+      const vertices = [];
+      const uvs = [];
+      const outerLayersIdx = [];
+      const holeLayersIdx = [];
+      const outerLayers2D = [];
+      const holeLayers2D = [];
+
+      const transformSlice = ([x, y], tNorm) => {
+        const scale = 1.0 + (k_taper - 1.0) * tNorm;
+        const ang = twistRad * tNorm;
+        const c = Math.cos(ang);
+        const s = Math.sin(ang);
+        const sx = x * scale;
+        const sy = y * scale;
+        return [sx * c - sy * s, sx * s + sy * c];
+      };
+
+      const outerCount = baseOuter2D.length;
+      for (let layer = 0; layer <= K; layer++) {
+        const tNorm = layer / K;
+        const z = H * tNorm;
+
+        const curOuter2D = baseOuter2D.map((pt) => transformSlice(pt, tNorm));
+        const curHole2D = baseHole2D.map((pt) => transformSlice(pt, tNorm));
+        outerLayers2D.push(curOuter2D);
+        holeLayers2D.push(curHole2D);
+
+        const oIdx = [];
+        for (let i = 0; i < outerCount; i++) {
+          const [x, y] = curOuter2D[i];
+          oIdx.push(vertices.length);
+          vertices.push([x, y, z, 1]);
+          uvs.push([i / outerCount, tNorm]);
+        }
+        outerLayersIdx.push(oIdx);
+
+        const hIdx = [];
+        for (let j = 0; j < M; j++) {
+          const [x, y] = curHole2D[j];
+          hIdx.push(vertices.length);
+          vertices.push([x, y, z, 1]);
+          uvs.push([j / M, tNorm]);
+        }
+        holeLayersIdx.push(hIdx);
+      }
+
+      const triangles = [];
+      const triType = [];
+      const edgeSet = new Set();
+      const edges = [];
+
+      const addEdge = (a, b) => {
+        const minI = Math.min(a, b);
+        const maxI = Math.max(a, b);
+        if (minI === maxI) return;
+        const key = `${minI}_${maxI}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push([minI, maxI]);
+        }
+      };
+
+      const addTri = (a, b, c, surfaceKind) => {
+        triangles.push([a, b, c]);
+        triType.push(surfaceKind);
+        addEdge(a, b);
+        addEdge(b, c);
+        addEdge(c, a);
+      };
+
+      for (let layer = 0; layer < K; layer++) {
+        const row0 = outerLayersIdx[layer];
+        const row1 = outerLayersIdx[layer + 1];
+        for (let i = 0; i < outerCount; i++) {
+          const next = (i + 1) % outerCount;
+          addTri(row0[i], row1[i], row1[next], 0);
+          addTri(row0[i], row1[next], row0[next], 0);
+        }
+      }
+
+      for (let layer = 0; layer < K; layer++) {
+        const row0 = holeLayersIdx[layer];
+        const row1 = holeLayersIdx[layer + 1];
+        for (let j = 0; j < M; j++) {
+          const next = (j + 1) % M;
+          addTri(row0[j], row0[next], row1[next], 1);
+          addTri(row0[j], row1[next], row1[j], 1);
+        }
+      }
+
+      const topTris = triangulateCapWithSingleHole(
+        outerLayers2D[K],
+        holeLayers2D[K],
+        outerLayersIdx[K],
+        holeLayersIdx[K],
+        true
+      );
+      for (const t of topTris) addTri(t[0], t[1], t[2], 2);
+
+      const bottomTris = triangulateCapWithSingleHole(
+        outerLayers2D[0],
+        holeLayers2D[0],
+        outerLayersIdx[0],
+        holeLayersIdx[0],
+        false
+      );
+      for (const t of bottomTris) addTri(t[0], t[1], t[2], 2);
+
+      return {
+        seed: seedValue,
+        params: { holeCount, N, M, R_out, R_in, r_hole, dx, dy, H, twistDeg, k_taper, K },
+        vertices,
+        uvs,
+        edges,
+        triangles,
+        triType,
+      };
+    }
+
+    function samplePixelUVTexture(u, v, localPos, surfaceKind, texType) {
+      if (texType === 'metal') {
+        const [lx, ly, lz] = localPos;
+        const r = Math.hypot(lx, ly);
+        const angle = Math.atan2(ly, lx);
+        const grainSeed = Math.sin(lx * 1.73 + ly * 2.91 + lz * 4.17) * 43758.5453;
+        const microGrain = (grainSeed - Math.floor(grainSeed) - 0.5) * 0.08;
+
+        if (surfaceKind === 2) {
+          const radialBrush =
+            0.84 +
+            0.10 * Math.sin(r * 1.15) +
+            0.05 * Math.cos(r * 3.4 + Math.sin(angle * 4.0) * 0.6) +
+            0.06 * Math.cos(angle * 2.0) +
+            microGrain;
+          const lum = Math.max(0.62, Math.min(1.16, radialBrush));
+          return [
+            Math.min(255, Math.floor(188 * lum)),
+            Math.min(255, Math.floor(192 * lum)),
+            Math.min(255, Math.floor(198 * lum)),
+          ];
+        } else if (surfaceKind === 1) {
+          const boreGrooves = 0.85 + 0.12 * Math.sin(v * Math.PI * 14.0) + 0.05 * Math.cos(u * Math.PI * 6.0) + microGrain;
+          const lum = Math.max(0.65, Math.min(1.15, boreGrooves));
+          return [
+            Math.min(255, Math.floor(235 * lum)),
+            Math.min(255, Math.floor(165 * lum)),
+            Math.min(255, Math.floor(55 * lum)),
+          ];
+        } else {
+          const toothBrush =
+            0.82 +
+            0.11 * Math.sin(v * Math.PI * 16.0) +
+            0.07 * Math.cos(u * Math.PI * 24.0) +
+            microGrain;
+          const lum = Math.max(0.60, Math.min(1.15, toothBrush));
+          return [
+            Math.min(255, Math.floor(154 * lum)),
+            Math.min(255, Math.floor(162 * lum)),
+            Math.min(255, Math.floor(172 * lum)),
+          ];
+        }
+      }
+
+      if (texType === 'none') {
+        if (surfaceKind === 1) return [245, 158, 11];
+        if (surfaceKind === 2) return [20, 184, 166];
+        return [13, 148, 136];
+      }
+
+      if (texType === 'lathe') {
+        const [lx, ly] = localPos;
+        const r = Math.hypot(lx, ly);
+        const angle = Math.atan2(ly, lx);
+
+        if (surfaceKind === 2) {
+          const ringWave = 0.84 + 0.16 * Math.sin(r * 0.45);
+          const sectorWave = 0.90 + 0.10 * Math.cos(angle * 8.0);
+          const lum = ringWave * sectorWave;
+          return [
+            Math.min(255, 45 * lum),
+            Math.min(255, 195 * lum),
+            Math.min(255, 178 * lum),
+          ];
+        } else if (surfaceKind === 1) {
+          const axialWave = 0.82 + 0.18 * Math.sin(v * Math.PI * 6.0);
+          return [
+            Math.min(255, 245 * axialWave),
+            Math.min(255, 165 * axialWave),
+            Math.min(255, 35 * axialWave),
+          ];
+        } else {
+          const axialWave = 0.82 + 0.18 * Math.sin(v * Math.PI * 8.0);
+          return [
+            Math.min(255, 32 * axialWave),
+            Math.min(255, 178 * axialWave),
+            Math.min(255, 166 * axialWave),
+          ];
+        }
+      }
+
+      const cellU = (u * 12) % 1;
+      const cellV = (v * 6) % 1;
+      const isLine = cellU < 0.06 || cellV < 0.06;
+      if (isLine) return [254, 243, 199];
+      if (surfaceKind === 1) return [217, 119, 6];
+      return [15, 118, 110];
+    }
+
+    function computeSurfaceArea(worldVerts, triangles) {
+      let totalArea = 0;
+      for (const [i0, i1, i2] of triangles) {
+        const a = worldVerts[i0], b = worldVerts[i1], c = worldVerts[i2];
+        totalArea += 0.5 * Vec3.length(Vec3.cross(Vec3.sub(b, a), Vec3.sub(c, a)));
+      }
+      return totalArea;
+    }
+
+    function computeCentroid(worldVerts) {
+      if (worldVerts.length === 0) return [0, 0, 0];
+      let sx = 0, sy = 0, sz = 0;
+      for (const v of worldVerts) { sx += v[0]; sy += v[1]; sz += v[2]; }
+      const n = worldVerts.length;
+      return [sx / n, sy / n, sz / n];
+    }
+
+    const state = {
+      seed: 202606,
+      zSlices: 8,
+      model: null,
+      renderMode: 'zbuffer',
+      textureType: 'metal',
+      textureStrength: 0.95,
+      specularStrength: 0.75,
+      autoSpin: false,
+      fullscreenViewport: null,
+      transforms: {
+        tx: 0, ty: 0, tz: 0,
+        sx: 1, sy: 1, sz: 1,
+        rx: 0, ry: 0, rz: 0,
+        p1: [65, 0, -25],
+        p2: [65, 95, 115],
+        arbAngle: 0,
+      },
+      light: [140, 160, 210],
+      camera: {
+        yaw: 0.64,
+        pitch: 0.44,
+        distance: 310,
+        target: [0, 0, 30],
+      },
+      drag: { active: false, lastX: 0, lastY: 0 },
+    };
+
+    const dom = {
+      backdrop: document.getElementById('fullscreenBackdrop'),
+      seedInput: document.getElementById('seedInput'),
+      slicesSelect: document.getElementById('slicesSelect'),
+      randomSeedBtn: document.getElementById('randomSeedBtn'),
+      generateBtn: document.getElementById('generateBtn'),
+      autoSpinBtn: document.getElementById('autoSpinBtn'),
+      resetTransformsBtn: document.getElementById('resetTransformsBtn'),
+      mirrorXBtn: document.getElementById('mirrorXBtn'),
+
+      textureNameLabel: document.getElementById('textureNameLabel'),
+      texStrengthRange: document.getElementById('texStrengthRange'),
+      texStrengthVal: document.getElementById('texStrengthVal'),
+      specRange: document.getElementById('specRange'),
+      specVal: document.getElementById('specVal'),
+
+      txRange: document.getElementById('txRange'),
+      tyRange: document.getElementById('tyRange'),
+      tzRange: document.getElementById('tzRange'),
+      sxRange: document.getElementById('sxRange'),
+      syRange: document.getElementById('syRange'),
+      szRange: document.getElementById('szRange'),
+      rxRange: document.getElementById('rxRange'),
+      ryRange: document.getElementById('ryRange'),
+      rzRange: document.getElementById('rzRange'),
+
+      p1x: document.getElementById('p1x'), p1y: document.getElementById('p1y'), p1z: document.getElementById('p1z'),
+      p2x: document.getElementById('p2x'), p2y: document.getElementById('p2y'), p2z: document.getElementById('p2z'),
+      arbAngleRange: document.getElementById('arbAngleRange'),
+
+      lxRange: document.getElementById('lxRange'),
+      lyRange: document.getElementById('lyRange'),
+      lzRange: document.getElementById('lzRange'),
+
+      valTranslate: document.getElementById('valTranslate'),
+      valScale: document.getElementById('valScale'),
+      valRotAxis: document.getElementById('valRotAxis'),
+      valArbitraryAngle: document.getElementById('valArbitraryAngle'),
+      axisUnitText: document.getElementById('axisUnitText'),
+      lightPosText: document.getElementById('lightPosText'),
+      camInfoText: document.getElementById('camInfoText'),
+      renderStatsBadge: document.getElementById('renderStatsBadge'),
+
+      statV: document.getElementById('statV'),
+      statE: document.getElementById('statE'),
+      statF: document.getElementById('statF'),
+      statEuler: document.getElementById('statEuler'),
+      statCentroid: document.getElementById('statCentroid'),
+      statArea: document.getElementById('statArea'),
+      compactSeedSummary: document.getElementById('compactSeedSummary'),
+      modelMatrixGrid: document.getElementById('modelMatrixGrid'),
+      nonCommutativityBox: document.getElementById('nonCommutativityBox'),
+      detBadge: document.getElementById('detBadge'),
+
+      canvasPersp: document.getElementById('canvasPersp'),
+      canvasOxy: document.getElementById('canvasOxy'),
+      canvasOxz: document.getElementById('canvasOxz'),
+      canvasOyz: document.getElementById('canvasOyz'),
+    };
+
+    function setFullscreenViewport(vpId) {
+      state.fullscreenViewport = vpId;
+      dom.backdrop.classList.toggle('hidden', !vpId);
+
+      document.querySelectorAll('.viewport-card').forEach((card) => {
+        const id = card.getAttribute('data-vp');
+        const active = id === vpId;
+        card.classList.toggle('is-fullscreen', active);
+
+        const expandBtn = card.querySelector('.expand-btn');
+        const exitBtn = card.querySelector('.exit-fs-btn');
+        if (expandBtn) expandBtn.classList.toggle('hidden', active);
+        if (exitBtn) exitBtn.classList.toggle('hidden', !active);
+      });
+
+      requestAnimationFrame(renderAll);
+    }
+
+    document.querySelectorAll('.expand-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setFullscreenViewport(btn.getAttribute('data-expand-vp'));
+      });
+    });
+
+    document.querySelectorAll('.exit-fs-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setFullscreenViewport(null);
+      });
+    });
+
+    document.querySelectorAll('.vp-header').forEach((hdr) => {
+      hdr.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const card = hdr.closest('.viewport-card');
+        if (!card) return;
+        const vpId = card.getAttribute('data-vp');
+        setFullscreenViewport(state.fullscreenViewport === vpId ? null : vpId);
+      });
+    });
+
+    dom.backdrop.addEventListener('click', () => setFullscreenViewport(null));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.fullscreenViewport) {
+        setFullscreenViewport(null);
+      }
+    });
+
+    function buildModelMatrix() {
+      const t = state.transforms;
+      const mScale = Mat4.scaling(t.sx, t.sy, t.sz);
+      const mRotX = Mat4.rotationX((t.rx * Math.PI) / 180);
+      const mRotY = Mat4.rotationY((t.ry * Math.PI) / 180);
+      const mRotZ = Mat4.rotationZ((t.rz * Math.PI) / 180);
+      const mTrans = Mat4.translation(t.tx, t.ty, t.tz);
+
+      const arbRes = Mat4.rotationAroundLine(t.p1, t.p2, (t.arbAngle * Math.PI) / 180);
+
+      let m = mScale;
+      m = Mat4.multiply(mRotX, m);
+      m = Mat4.multiply(mRotY, m);
+      m = Mat4.multiply(mRotZ, m);
+      m = Mat4.multiply(mTrans, m);
+      m = Mat4.multiply(arbRes.matrix, m);
+
+      return { matrix: m, axisInfo: arbRes, mTrans, mRotZ };
+    }
+
+    function rasterizeTexturedTriangleZBuffer(
+      colorBuf, depthBuf, width, height,
+      s0, s1, s2,
+      uv0, uv1, uv2,
+      loc0, loc1, loc2,
+      surfaceKind,
+      diffuseFactor,
+      specularFactor
+    ) {
+      if (s0.ndcZ < -1 || s0.ndcZ > 1 || s1.ndcZ < -1 || s1.ndcZ > 1 || s2.ndcZ < -1 || s2.ndcZ > 1) {
+        return;
+      }
+
+      const minX = Math.max(0, Math.floor(Math.min(s0.px, s1.px, s2.px)));
+      const maxX = Math.min(width - 1, Math.ceil(Math.max(s0.px, s1.px, s2.px)));
+      const minY = Math.max(0, Math.floor(Math.min(s0.py, s1.py, s2.py)));
+      const maxY = Math.min(height - 1, Math.ceil(Math.max(s0.py, s1.py, s2.py)));
+      if (minX > maxX || minY > maxY) return;
+
+      const area = (s1.px - s0.px) * (s2.py - s0.py) - (s1.py - s0.py) * (s2.px - s0.px);
+      if (Math.abs(area) < 1e-6) return;
+
+      const invArea = 1.0 / area;
+      const texType = state.textureType;
+      const texMix = state.textureStrength;
+
+      for (let py = minY; py <= maxY; py++) {
+        const y = py + 0.5;
+        for (let px = minX; px <= maxX; px++) {
+          const x = px + 0.5;
+
+          const w0 = ((s1.px - x) * (s2.py - y) - (s1.py - y) * (s2.px - x)) * invArea;
+          const w1 = ((s2.px - x) * (s0.py - y) - (s2.py - y) * (s0.px - x)) * invArea;
+          const w2 = 1.0 - w0 - w1;
+
+          if (w0 >= -0.015 && w1 >= -0.015 && w2 >= -0.015) {
+            const z = w0 * s0.ndcZ + w1 * s1.ndcZ + w2 * s2.ndcZ;
+            const idx = py * width + px;
+            if (z < depthBuf[idx]) {
+              depthBuf[idx] = z;
+
+              const lx = w0 * loc0[0] + w1 * loc1[0] + w2 * loc2[0];
+              const ly = w0 * loc0[1] + w1 * loc1[1] + w2 * loc2[1];
+              const lz = w0 * loc0[2] + w1 * loc1[2] + w2 * loc2[2];
+
+              let u, v;
+              if (surfaceKind === 2) {
+                u = (lx + 100) / 200;
+                v = (ly + 100) / 200;
+              } else {
+                u = w0 * uv0[0] + w1 * uv1[0] + w2 * uv2[0];
+                v = w0 * uv0[1] + w1 * uv1[1] + w2 * uv2[1];
+              }
+
+              const texRGB = samplePixelUVTexture(u, v, [lx, ly, lz], surfaceKind, texType);
+              const baseR = 20 * (1 - texMix) + texRGB[0] * texMix;
+              const baseG = 184 * (1 - texMix) + texRGB[1] * texMix;
+              const baseB = 166 * (1 - texMix) + texRGB[2] * texMix;
+
+              const pOffset = idx * 4;
+              colorBuf[pOffset] = Math.min(255, Math.floor(baseR * diffuseFactor + 255 * specularFactor));
+              colorBuf[pOffset + 1] = Math.min(255, Math.floor(baseG * diffuseFactor + 245 * specularFactor));
+              colorBuf[pOffset + 2] = Math.min(255, Math.floor(baseB * diffuseFactor + 210 * specularFactor));
+              colorBuf[pOffset + 3] = 255;
+            }
+          }
+        }
+      }
+    }
+
+    function renderPerspectiveViewport(worldVerts, detM, axisInfo) {
+      const canvas = dom.canvasPersp;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const cssW = Math.max(120, Math.floor(rect.width));
+      const cssH = Math.max(120, Math.floor(rect.height));
+
+      if (canvas.width !== Math.floor(cssW * dpr) || canvas.height !== Math.floor(cssH * dpr)) {
+        canvas.width = Math.floor(cssW * dpr);
+        canvas.height = Math.floor(cssH * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const { yaw, pitch, distance, target } = state.camera;
+      const clampedPitch = Math.max(-1.45, Math.min(1.45, pitch));
+      const eye = [
+        target[0] + distance * Math.cos(clampedPitch) * Math.cos(yaw),
+        target[1] + distance * Math.sin(clampedPitch),
+        target[2] + distance * Math.cos(clampedPitch) * Math.sin(yaw),
+      ];
+      dom.camInfoText.textContent = `r: ${distance.toFixed(0)} · yaw: ${((yaw * 180) / Math.PI).toFixed(0)}°`;
+
+      const viewMat = Mat4.lookAt(eye, target, [0, 1, 0]);
+      const projMat = Mat4.perspective((48 * Math.PI) / 180, cssW / cssH, 10, 2000);
+      const vpMat = Mat4.multiply(projMat, viewMat);
+
+      const screenVerts = worldVerts.map((v) => {
+        const clip = Mat4.multiplyVec4(vpMat, [v[0], v[1], v[2], 1]);
+        const invW = Math.abs(clip[3]) > 1e-8 ? 1.0 / clip[3] : 1.0;
+        const ndcX = clip[0] * invW;
+        const ndcY = clip[1] * invW;
+        const ndcZ = clip[2] * invW;
+        return {
+          px: (ndcX * 0.5 + 0.5) * cssW,
+          py: (-ndcY * 0.5 + 0.5) * cssH,
+          ndcZ,
+          valid: clip[3] > 0.01,
+        };
+      });
+
+      ctx.fillStyle = '#0d0e10';
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // Сетка осциллографа
+      ctx.strokeStyle = 'rgba(63, 63, 70, 0.28)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < cssW; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cssH); ctx.stroke(); }
+      for (let y = 0; y < cssH; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cssW, y); ctx.stroke(); }
+
+      const { triangles, triType, uvs, vertices: localVerts } = state.model;
+      const flipWinding = detM < 0;
+      const lightPos = state.light;
+
+      if (state.renderMode === 'wireframe') {
+        ctx.strokeStyle = '#14b8a6';
+        ctx.lineWidth = 1.0;
+        for (const [i0, i1, i2] of triangles) {
+          const a = screenVerts[i0], b = screenVerts[i1], c = screenVerts[i2];
+          if (!a.valid || !b.valid || !c.valid) continue;
+          ctx.beginPath();
+          ctx.moveTo(a.px, a.py);
+          ctx.lineTo(b.px, b.py);
+          ctx.lineTo(c.px, c.py);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      } else if (state.renderMode === 'culling') {
+        for (let tIdx = 0; tIdx < triangles.length; tIdx++) {
+          const [i0, i1, i2] = triangles[tIdx];
+          const a3 = worldVerts[i0], b3 = worldVerts[i1], c3 = worldVerts[i2];
+          const sa = screenVerts[i0], sb = screenVerts[i1], sc = screenVerts[i2];
+          if (!sa.valid || !sb.valid || !sc.valid) continue;
+
+          let normal = Vec3.normalize(Vec3.cross(Vec3.sub(b3, a3), Vec3.sub(c3, a3)));
+          if (flipWinding) normal = Vec3.scale(normal, -1);
+
+          const centroid = [(a3[0] + b3[0] + c3[0]) / 3, (a3[1] + b3[1] + c3[1]) / 3, (a3[2] + b3[2] + c3[2]) / 3];
+          const viewVec = Vec3.normalize(Vec3.sub(eye, centroid));
+          const facing = Vec3.dot(normal, viewVec);
+
+          if (facing > 0) {
+            const shade = Math.floor(70 + 165 * facing);
+            ctx.fillStyle = `rgb(${Math.floor(shade * 0.35)}, ${Math.floor(shade * 0.85)}, ${Math.floor(shade * 0.78)})`;
+            ctx.strokeStyle = 'rgba(13, 14, 16, 0.45)';
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            ctx.moveTo(sa.px, sa.py);
+            ctx.lineTo(sb.px, sb.py);
+            ctx.lineTo(sc.px, sc.py);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      } else {
+        const zImg = ctx.getImageData(0, 0, cssW, cssH);
+        const colorBuf = zImg.data;
+        const depthBuf = new Float32Array(cssW * cssH);
+        depthBuf.fill(Infinity);
+
+        for (let tIdx = 0; tIdx < triangles.length; tIdx++) {
+          const [i0, i1, i2] = triangles[tIdx];
+          const a3 = worldVerts[i0], b3 = worldVerts[i1], c3 = worldVerts[i2];
+          const sa = screenVerts[i0], sb = screenVerts[i1], sc = screenVerts[i2];
+          if (!sa.valid || !sb.valid || !sc.valid) continue;
+
+          let normal = Vec3.normalize(Vec3.cross(Vec3.sub(b3, a3), Vec3.sub(c3, a3)));
+          if (flipWinding) normal = Vec3.scale(normal, -1);
+
+          const centroid = [(a3[0] + b3[0] + c3[0]) / 3, (a3[1] + b3[1] + c3[1]) / 3, (a3[2] + b3[2] + c3[2]) / 3];
+
+          const toLight = Vec3.sub(lightPos, centroid);
+          const distToLight = Vec3.length(toLight);
+          const L = Vec3.normalize(toLight);
+          const V = Vec3.normalize(Vec3.sub(eye, centroid));
+          const Hvec = Vec3.normalize(Vec3.add(L, V));
+
+          const attenuation = 1.0 / (1.0 + 0.000004 * distToLight * distToLight);
+          const ndotl = Math.max(0, Vec3.dot(normal, L));
+          const ndoth = Math.max(0, Vec3.dot(normal, Hvec));
+
+          const diffuse = 0.30 + 0.85 * ndotl * attenuation;
+          const specular = ndotl > 0 ? state.specularStrength * Math.pow(ndoth, 28) * attenuation : 0;
+
+          rasterizeTexturedTriangleZBuffer(
+            colorBuf, depthBuf, cssW, cssH,
+            sa, sb, sc,
+            uvs[i0], uvs[i1], uvs[i2],
+            localVerts[i0], localVerts[i1], localVerts[i2],
+            triType[tIdx],
+            diffuse,
+            specular
+          );
+        }
+
+        ctx.putImageData(zImg, 0, 0);
+      }
+
+      if (axisInfo.valid) {
+        const p1Clip = Mat4.multiplyVec4(vpMat, [state.transforms.p1[0], state.transforms.p1[1], state.transforms.p1[2], 1]);
+        const p2Clip = Mat4.multiplyVec4(vpMat, [state.transforms.p2[0], state.transforms.p2[1], state.transforms.p2[2], 1]);
+        if (p1Clip[3] > 0.01 && p2Clip[3] > 0.01) {
+          const x1 = ((p1Clip[0] / p1Clip[3]) * 0.5 + 0.5) * cssW;
+          const y1 = (-(p1Clip[1] / p1Clip[3]) * 0.5 + 0.5) * cssH;
+          const x2 = ((p2Clip[0] / p2Clip[3]) * 0.5 + 0.5) * cssW;
+          const y2 = (-(p2Clip[1] / p2Clip[3]) * 0.5 + 0.5) * cssH;
+
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.arc(x1, y1, 4, 0, Math.PI * 2);
+          ctx.arc(x2, y2, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '11px "Fira Code", monospace';
+          ctx.fillText('P₁', x1 + 6, y1 - 4);
+          ctx.fillText('P₂', x2 + 6, y2 - 4);
+          ctx.restore();
+        }
+      }
+
+      const lightClip = Mat4.multiplyVec4(vpMat, [lightPos[0], lightPos[1], lightPos[2], 1]);
+      const originClip = Mat4.multiplyVec4(vpMat, [state.transforms.tx, state.transforms.ty, state.transforms.tz + 30, 1]);
+      if (lightClip[3] > 0.01) {
+        const lx = ((lightClip[0] / lightClip[3]) * 0.5 + 0.5) * cssW;
+        const ly = (-(lightClip[1] / lightClip[3]) * 0.5 + 0.5) * cssH;
+        ctx.save();
+
+        if (originClip[3] > 0.01) {
+          const ox = ((originClip[0] / originClip[3]) * 0.5 + 0.5) * cssW;
+          const oy = (-(originClip[1] / originClip[3]) * 0.5 + 0.5) * cssH;
+          ctx.setLineDash([3, 4]);
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.4)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(ox, oy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '11px "Fira Code", monospace';
+        ctx.fillText('L (Свет)', lx + 8, ly - 5);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function renderOrthoViewport(canvas, worldVerts, edges, axisUIdx, axisVIdx, labelU, labelV, color) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const cssW = Math.max(100, Math.floor(rect.width));
+      const cssH = Math.max(80, Math.floor(rect.height));
+
+      if (canvas.width !== Math.floor(cssW * dpr) || canvas.height !== Math.floor(cssH * dpr)) {
+        canvas.width = Math.floor(cssW * dpr);
+        canvas.height = Math.floor(cssH * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      ctx.fillStyle = '#0d0e10';
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+      for (const v of worldVerts) {
+        const u = v[axisUIdx], w = v[axisVIdx];
+        if (u < minU) minU = u; if (u > maxU) maxU = u;
+        if (w < minV) minV = w; if (w > maxV) maxV = w;
+      }
+      if (!isFinite(minU)) { minU = -100; maxU = 100; minV = -100; maxV = 100; }
+
+      const spanU = Math.max(40, maxU - minU);
+      const spanV = Math.max(40, maxV - minV);
+      const centerU = 0.5 * (minU + maxU);
+      const centerV = 0.5 * (minV + maxV);
+
+      const pad = 22;
+      const scale = Math.min((cssW - pad * 2) / spanU, (cssH - pad * 2) / spanV);
+      const toScreenX = (u) => cssW * 0.5 + (u - centerU) * scale;
+      const toScreenY = (v) => cssH * 0.5 - (v - centerV) * scale;
+
+      const rawGrid = 50;
+      const gridStepPx = rawGrid * scale;
+      ctx.strokeStyle = 'rgba(63, 63, 70, 0.3)';
+      ctx.lineWidth = 1;
+      if (gridStepPx >= 10) {
+        const startU = Math.floor((centerU - (cssW * 0.5) / scale) / rawGrid) * rawGrid;
+        const endU = Math.ceil((centerU + (cssW * 0.5) / scale) / rawGrid) * rawGrid;
+        for (let u = startU; u <= endU; u += rawGrid) {
+          const sx = toScreenX(u);
+          ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, cssH); ctx.stroke();
+        }
+        const startV = Math.floor((centerV - (cssH * 0.5) / scale) / rawGrid) * rawGrid;
+        const endV = Math.ceil((centerV + (cssH * 0.5) / scale) / rawGrid) * rawGrid;
+        for (let v = startV; v <= endV; v += rawGrid) {
+          const sy = toScreenY(v);
+          ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(cssW, sy); ctx.stroke();
+        }
+      }
+
+      const zeroX = toScreenX(0), zeroY = toScreenY(0);
+      ctx.strokeStyle = 'rgba(161, 161, 170, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, zeroY); ctx.lineTo(cssW, zeroY);
+      ctx.moveTo(zeroX, 0); ctx.lineTo(zeroX, cssH);
+      ctx.stroke();
+
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '10px "Fira Code", monospace';
+      ctx.fillText(`+${labelU}`, cssW - 20, Math.max(12, Math.min(cssH - 6, zeroY - 4)));
+      ctx.fillText(`+${labelV}`, Math.max(4, Math.min(cssW - 22, zeroX + 5)), 12);
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      for (const [i0, i1] of edges) {
+        const a = worldVerts[i0], b = worldVerts[i1];
+        ctx.beginPath();
+        ctx.moveTo(toScreenX(a[axisUIdx]), toScreenY(a[axisVIdx]));
+        ctx.lineTo(toScreenX(b[axisUIdx]), toScreenY(b[axisVIdx]));
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function updateDiagnosticsUI(worldVerts, modelMatrix, detM, axisInfo, mTrans, mRotZ) {
+      const { vertices, edges, triangles, params } = state.model;
+      const V = vertices.length;
+      const E = edges.length;
+      const F = triangles.length;
+      const euler = V - E + F;
+
+      dom.statV.textContent = V;
+      dom.statE.textContent = E;
+      dom.statF.textContent = F;
+      dom.statEuler.textContent = euler;
+      dom.statEuler.className = euler === 0
+        ? 'text-xs font-bold text-teal-400'
+        : 'text-xs font-bold text-amber-400';
+
+      const centroid = computeCentroid(worldVerts);
+      const area = computeSurfaceArea(worldVerts, triangles);
+      dom.statCentroid.textContent = `(${centroid[0].toFixed(1)}, ${centroid[1].toFixed(1)}, ${centroid[2].toFixed(1)})`;
+      dom.statArea.textContent = `${area.toFixed(1)} ед²`;
+      dom.compactSeedSummary.textContent = `N=${params.N} · M=${params.M} · H=${params.H}`;
+
+      dom.detBadge.textContent = `det(M)=${detM.toFixed(2)}`;
+      dom.modelMatrixGrid.innerHTML = modelMatrix
+        .map(
+          (val) => `
+          <div class="px-1 py-0.5 rounded bg-[#111214] text-center ${
+            Math.abs(val) < 1e-4 ? 'text-zinc-600' : 'text-teal-300'
+          }">
+            ${(Math.abs(val) < 1e-4 ? 0 : val).toFixed(2)}
+          </div>`
+        )
+        .join('');
+
+      const testPt = [100, 0, 0, 1];
+      const trPt = Mat4.transformPoint(Mat4.multiply(mTrans, mRotZ), testPt);
+      const rtPt = Mat4.transformPoint(Mat4.multiply(mRotZ, mTrans), testPt);
+      dom.nonCommutativityBox.textContent =
+        `(T·Rz)→(${trPt[0].toFixed(0)},${trPt[1].toFixed(0)}) ≠ (Rz·T)→(${rtPt[0].toFixed(0)},${rtPt[1].toFixed(0)})`;
+
+      const t = state.transforms;
+      dom.valTranslate.textContent = `${t.tx}, ${t.ty}, ${t.tz}`;
+      dom.valScale.textContent = `${t.sx.toFixed(2)}, ${t.sy.toFixed(2)}, ${t.sz.toFixed(2)}`;
+      dom.valRotAxis.textContent = `${t.rx}°, ${t.ry}°, ${t.rz}°`;
+      dom.valArbitraryAngle.textContent = `θ = ${t.arbAngle}°`;
+      dom.axisUnitText.textContent = axisInfo.valid
+        ? `(${axisInfo.unitAxis[0].toFixed(2)}, ${axisInfo.unitAxis[1].toFixed(2)}, ${axisInfo.unitAxis[2].toFixed(2)})`
+        : 'ось вырождена';
+      dom.lightPosText.textContent = `(${state.light[0]}, ${state.light[1]}, ${state.light[2]})`;
+      dom.texStrengthVal.textContent = state.textureStrength.toFixed(2);
+      dom.specVal.textContent = state.specularStrength.toFixed(2);
+    }
+
+    function renderAll() {
+      if (!state.model) return;
+      const tStart = performance.now();
+
+      const { matrix: modelMatrix, axisInfo, mTrans, mRotZ } = buildModelMatrix();
+      const detM = Mat4.determinant(modelMatrix);
+
+      const worldVerts = state.model.vertices.map((v) => Mat4.transformPoint(modelMatrix, v));
+
+      renderPerspectiveViewport(worldVerts, detM, axisInfo);
+      renderOrthoViewport(dom.canvasOxy, worldVerts, state.model.edges, 0, 1, 'X', 'Y', '#2dd4bf');
+      renderOrthoViewport(dom.canvasOxz, worldVerts, state.model.edges, 0, 2, 'X', 'Z', '#fbbf24');
+      renderOrthoViewport(dom.canvasOyz, worldVerts, state.model.edges, 1, 2, 'Y', 'Z', '#38bdf8');
+
+      updateDiagnosticsUI(worldVerts, modelMatrix, detM, axisInfo, mTrans, mRotZ);
+
+      const elapsed = (performance.now() - tStart).toFixed(1);
+      dom.renderStatsBadge.textContent = `${elapsed} мс`;
+    }
+
+    function runGeneration() {
+      const rawSeed = parseInt(dom.seedInput.value, 10);
+      const cleanSeed = Number.isFinite(rawSeed) ? rawSeed : 202606;
+      state.seed = cleanSeed;
+      state.zSlices = parseInt(dom.slicesSelect.value, 10) || 8;
+      dom.seedInput.value = cleanSeed;
+      state.model = generateComplexFlangeFromSeed(cleanSeed, state.zSlices);
+      renderAll();
+    }
+
+    function syncTransformsFromInputs() {
+      state.transforms.tx = parseFloat(dom.txRange.value) || 0;
+      state.transforms.ty = parseFloat(dom.tyRange.value) || 0;
+      state.transforms.tz = parseFloat(dom.tzRange.value) || 0;
+
+      state.transforms.sx = parseFloat(dom.sxRange.value) || 1;
+      state.transforms.sy = parseFloat(dom.syRange.value) || 1;
+      state.transforms.sz = parseFloat(dom.szRange.value) || 1;
+
+      state.transforms.rx = parseFloat(dom.rxRange.value) || 0;
+      state.transforms.ry = parseFloat(dom.ryRange.value) || 0;
+      state.transforms.rz = parseFloat(dom.rzRange.value) || 0;
+
+      state.transforms.p1 = [
+        parseFloat(dom.p1x.value) || 0,
+        parseFloat(dom.p1y.value) || 0,
+        parseFloat(dom.p1z.value) || 0,
+      ];
+      state.transforms.p2 = [
+        parseFloat(dom.p2x.value) || 0,
+        parseFloat(dom.p2y.value) || 0,
+        parseFloat(dom.p2z.value) || 0,
+      ];
+      state.transforms.arbAngle = parseFloat(dom.arbAngleRange.value) || 0;
+
+      state.light = [
+        parseFloat(dom.lxRange.value) || 0,
+        parseFloat(dom.lyRange.value) || 0,
+        parseFloat(dom.lzRange.value) || 0,
+      ];
+
+      state.textureStrength = parseFloat(dom.texStrengthRange.value) || 0;
+      state.specularStrength = parseFloat(dom.specRange.value) || 0;
+
+      renderAll();
+    }
+
+    function resetTransforms() {
+      state.autoSpin = false;
+      dom.autoSpinBtn.textContent = '▶ Вращать P₁P₂';
+      dom.txRange.value = 0; dom.tyRange.value = 0; dom.tzRange.value = 0;
+      dom.sxRange.value = 1; dom.syRange.value = 1; dom.szRange.value = 1;
+      dom.rxRange.value = 0; dom.ryRange.value = 0; dom.rzRange.value = 0;
+      dom.arbAngleRange.value = 0;
+      syncTransformsFromInputs();
+    }
+
+    dom.generateBtn.addEventListener('click', runGeneration);
+    dom.slicesSelect.addEventListener('change', runGeneration);
+    dom.randomSeedBtn.addEventListener('click', () => {
+      dom.seedInput.value = Math.floor(1 + Math.random() * 999999);
+      runGeneration();
+    });
+    dom.resetTransformsBtn.addEventListener('click', resetTransforms);
+    dom.mirrorXBtn.addEventListener('click', () => {
+      const currentSx = parseFloat(dom.sxRange.value);
+      dom.sxRange.value = currentSx < 0 ? 1 : -1;
+      syncTransformsFromInputs();
+    });
+
+    dom.autoSpinBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.autoSpin = !state.autoSpin;
+      dom.autoSpinBtn.textContent = state.autoSpin ? '⏸ Стоп' : '▶ Вращать P₁P₂';
+    });
+
+    function animationLoop() {
+      if (state.autoSpin) {
+        let nextAngle = (parseFloat(dom.arbAngleRange.value) || 0) + 1.5;
+        if (nextAngle > 180) nextAngle -= 360;
+        dom.arbAngleRange.value = nextAngle;
+        state.transforms.arbAngle = nextAngle;
+        renderAll();
+      }
+      requestAnimationFrame(animationLoop);
+    }
+    requestAnimationFrame(animationLoop);
+
+    [
+      dom.txRange, dom.tyRange, dom.tzRange,
+      dom.sxRange, dom.syRange, dom.szRange,
+      dom.rxRange, dom.ryRange, dom.rzRange,
+      dom.p1x, dom.p1y, dom.p1z,
+      dom.p2x, dom.p2y, dom.p2z,
+      dom.arbAngleRange,
+      dom.lxRange, dom.lyRange, dom.lzRange,
+      dom.texStrengthRange, dom.specRange,
+    ].forEach((el) => {
+      el.addEventListener('input', syncTransformsFromInputs);
+      el.addEventListener('change', syncTransformsFromInputs);
+    });
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-mode');
+        state.renderMode = mode;
+        document.querySelectorAll('.mode-btn').forEach((b) => {
+          const active = b.getAttribute('data-mode') === mode;
+          b.className = active
+            ? 'mode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-amber-500 text-zinc-950 transition cursor-pointer'
+            : 'mode-btn px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition cursor-pointer';
+        });
+        renderAll();
+      });
+    });
+
+    const texNames = {
+      metal: 'Шлифованная сталь',
+      lathe: 'Токарная проточка',
+      checker: 'UV-сетка / шашка',
+      none: 'Без текстуры',
+    };
+
+    document.querySelectorAll('.tex-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tex = btn.getAttribute('data-tex');
+        state.textureType = tex;
+        dom.textureNameLabel.textContent = texNames[tex] || tex;
+        document.querySelectorAll('.tex-btn').forEach((b) => {
+          const active = b.getAttribute('data-tex') === tex;
+          b.className = active
+            ? 'tex-btn py-1 px-2 rounded text-[11px] font-semibold bg-teal-500 text-zinc-950 transition cursor-pointer'
+            : 'tex-btn py-1 px-2 rounded text-[11px] font-medium bg-[#1d2026] text-zinc-300 border border-[#2c303a] hover:border-zinc-500 transition cursor-pointer';
+        });
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.subtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-subtab');
+        document.querySelectorAll('.subtab-btn').forEach((b) => {
+          const act = b.getAttribute('data-subtab') === target;
+          b.className = act
+            ? 'subtab-btn px-2 py-0.5 rounded text-[10px] font-mono-code bg-teal-500/20 text-teal-300 border border-teal-500/40 cursor-pointer'
+            : 'subtab-btn px-2 py-0.5 rounded text-[10px] font-mono-code text-zinc-400 hover:text-zinc-200 cursor-pointer';
+        });
+        document.getElementById('subpanel-stats').classList.toggle('hidden', target !== 'stats');
+        document.getElementById('subpanel-mat').classList.toggle('hidden', target !== 'mat');
+      });
+    });
+
+    dom.canvasPersp.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      state.drag.active = true;
+      state.drag.lastX = e.clientX;
+      state.drag.lastY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!state.drag.active) return;
+      const dx = e.clientX - state.drag.lastX;
+      const dy = e.clientY - state.drag.lastY;
+      state.drag.lastX = e.clientX;
+      state.drag.lastY = e.clientY;
+
+      state.camera.yaw += dx * 0.008;
+      state.camera.pitch = Math.max(-1.42, Math.min(1.42, state.camera.pitch + dy * 0.008));
+      renderAll();
+    });
+
+    window.addEventListener('mouseup', () => { state.drag.active = false; });
+
+    dom.canvasPersp.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.09 : 0.91;
+        state.camera.distance = Math.max(90, Math.min(900, state.camera.distance * factor));
+        renderAll();
+      },
+      { passive: false }
+    );
+
+    window.addEventListener('resize', renderAll);
+
+    runGeneration();
+  </script>
+</body>
+</html>
