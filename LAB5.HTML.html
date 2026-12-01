@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClippingStudio — Лабораторная работа № 5</title>
+  <style>
+    :root {
+      --bg-main: #1e1f22;
+      --bg-panel: #2b2d30;
+      --bg-input: #1e1f22;
+      --border: #3f4247;
+      --text-main: #e6e8eb;
+      --text-muted: #9da3ae;
+      --accent: #3498db;
+      --green: #2ecc71;
+      --ok-bg: rgba(46, 204, 113, 0.12);
+      --ok-border: #2ecc71;
+      --ok-text: #2ecc71;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header, .card, .log-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    header {
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    header h1 {
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    header span {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+    }
+
+    .top-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 1050px) {
+      .top-grid, .bottom-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      padding: 14px 16px;
+    }
+
+    .card-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .check-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-bottom: 12px;
+      font-size: 0.86rem;
+    }
+
+    .check-group label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .info-line {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .info-line strong {
+      color: var(--text-main);
+      font-family: monospace;
+    }
+
+    .scale-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0 12px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .scale-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    button {
+      background: #3a3d42;
+      color: var(--text-main);
+      border: 1px solid #555961;
+      padding: 6px 10px;
+      border-radius: 5px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #484c54;
+    }
+
+    button.primary {
+      width: 100%;
+      padding: 9px 12px;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      margin-bottom: 8px;
+    }
+
+    button.primary:hover {
+      background: #2980b9;
+    }
+
+    .stats-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 0.79rem;
+      line-height: 1.55;
+      color: #d2d7de;
+    }
+
+    #sceneCanvas {
+      width: 100%;
+      height: 460px;
+      background: #17181b;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+      cursor: grab;
+    }
+
+    #sceneCanvas:active {
+      cursor: grabbing;
+    }
+
+    .protocol-box, textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: #cfd5dd;
+      height: 220px;
+      overflow: auto;
+      white-space: pre;
+    }
+
+    textarea {
+      white-space: pre;
+      resize: vertical;
+    }
+
+    .log-panel {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      padding: 12px 16px;
+      font-size: 0.88rem;
+    }
+
+    .log-title {
+      font-weight: 600;
+      color: var(--ok-text);
+      margin-bottom: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ClippingStudio — Лабораторная работа № 5</h1>
+      <span>Алгоритмы Коэна — Сазерленда (отрезки) и Сазерленда — Ходжмена (многоугольники)</span>
+    </header>
+
+    <div class="top-grid">
+      <div class="card">
+        <div class="card-title">1. Режимы и отображение</div>
+        <div class="check-group">
+          <label><input type="checkbox" id="chkSegments" checked /> Отсечение отрезков (Коэн — Сазерленд)</label>
+          <label><input type="checkbox" id="chkPolygon" checked /> Отсечение многоугольника (Сазерленд — Ходжмен)</label>
+          <label><input type="checkbox" id="chkHidden" checked /> Показывать невидимые / исходные части</label>
+          <label><input type="checkbox" id="chkCodes" checked /> Показывать 4-битные коды концов отрезков</label>
+        </div>
+
+        <div class="card-title">2. Файл данных и масштаб</div>
+        <div class="info-line">Окно: <strong id="winInfo">[3..9] × [2..8]</strong></div>
+        <div class="info-line">Отрезков (n): <strong id="segCountInfo">4</strong></div>
+
+        <div class="scale-bar">
+          <span id="scaleInfo">Масштаб: 36 px/ед.</span>
+          <div class="scale-btns">
+            <button type="button" id="btnZoomOut">[-]</button>
+            <button type="button" id="btnZoomIn">[+]</button>
+            <button type="button" id="btnAutoFit">Авто</button>
+          </div>
+        </div>
+
+        <button type="button" class="primary" id="btnLoadFile">Загрузить текстовый файл...</button>
+        <button type="button" id="btnRun">Применить и пересчитать</button>
+        <input type="file" id="fileInput" accept=".txt,text/plain" style="display:none" />
+
+        <div class="stats-box" id="statsBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Декартова система координат: окно (синий), исходные (серый пунктир), видимые (красный / зеленый)</div>
+        <canvas id="sceneCanvas" width="90

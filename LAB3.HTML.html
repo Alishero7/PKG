@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DigitalImageProcessor — Лабораторная работа № 3 (Вариант 2)</title>
+  <style>
+    :root {
+      --bg-main: #1e1f22;
+      --bg-panel: #2b2d30;
+      --bg-input: #1e1f22;
+      --border: #3f4247;
+      --text-main: #e6e8eb;
+      --text-muted: #9da3ae;
+      --accent: #3498db;
+      --green: #27ae60;
+      --ok-bg: rgba(46, 204, 113, 0.12);
+      --ok-border: #2ecc71;
+      --ok-text: #2ecc71;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header, .card, .log-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    header {
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    header h1 {
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    header span {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 315px 1fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 1150px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      padding: 14px 16px;
+    }
+
+    .card-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    button, select, input[type="range"] {
+      font-size: 0.88rem;
+    }
+
+    button {
+      width: 100%;
+      background: #3a3d42;
+      color: var(--text-main);
+      border: 1px solid #555961;
+      padding: 8px 12px;
+      border-radius: 5px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-bottom: 8px;
+      transition: background 0.15s;
+    }
+
+    button:last-child {
+      margin-bottom: 0;
+    }
+
+    button:hover {
+      background: #484c54;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: #2980b9;
+    }
+
+    button.success {
+      background: var(--green);
+      border-color: var(--green);
+      color: #fff;
+    }
+
+    button.success:hover {
+      background: #219150;
+    }
+
+    .radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.86rem;
+    }
+
+    .radio-group label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .field {
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    select {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      border-radius: 4px;
+    }
+
+    .metrics-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 0.79rem;
+      line-height: 1.55;
+      color: #d2d7de;
+    }
+
+    .img-canvas {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #16171a;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    .hist-canvas {
+      width: 100%;
+      height: 155px;
+      background: #16171a;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .log-panel {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      padding: 12px 16px;
+      font-size: 0.88rem;
+    }
+
+    .log-title {
+      font-weight: 600;
+      color: var(--ok-text);
+      margin-bottom: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>DigitalImageProcessor — Лабораторная работа № 3 (Вариант 2)</h1>
+      <span>Гистограмма • Эквализация (CDF / YCbCr) • Линейное контрастирование • Box &amp; Gaussian Filter</span>
+    </header>
+
+    <div class="layout">
+      <!-- Левая колонка: управление и метрики -->
+      <div class="column">
+        <div class="card">
+          <div class="card-title">1. Загрузка и тестовая база</div>
+          <button type="button" class="primary" id="btnUpload">Открыть изображение с ПК...</button>
+          <input type="file" id="fileInput" accept="image/*" style="display:none" />
+          <div class="field">
+            <label for="presetSelect">Тестовые изображения из отчета:</label>
+            <select id="presetSelect">
+              <option value="low_contrast">Малоконтрастное [85..145] (fog_landscape)</option>
+              <option value="dark">Недоэкспонированное [4..68] (night_street)</option>
+              <option value="bright">Засвеченное [170..252] (overexposed)</option>
+              <option value="noisy">Гауссов шум σ=22 (portrait_noise)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">2. Гистограмма и контраст</div>
+          <div class="radio-group" id="modeGroup">
+            <label><input type="radio" name="procMode" value="equalize_gray" checked /> Эквализация гистограммы (CDF)</label>
+            <label><input type="radio" name="procMode" value="linear_contrast" /> Линейное контрастирование [0..255]</label>
+            <label><input type="radio" name="procMode" value="quantile_contrast" /> Квантильное контрастирование (2%–98%)</label>
+            <label><input type="radio" name="procMode" value="equalize_ycbcr" /> Эквализация яркости (YCbCr)</label>
+            <label><input type="radio" name="procMode" value="equalize_rgb" /> Поканальная эквализация RGB</label>
+            <label><input type="radio" name="procMode" value="filter" /> Низкочастотная фильтрация</label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">3. Низкочастотные фильтры</div>
+          <div class="field">
+            <label for="kernelType">Тип ядра свертки:</label>
+            <select id="kernelType">
+              <option value="gaussian" selected>Фильтр Гаусса (Gaussian)</option>
+              <option value="box">Однородный Box Filter</option>
+              <option value="weighted">Взвешенный фильтр</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="kernelSize">Размер ядра:</label>
+            <select id="kernelSize">
+              <option value="3">3 × 3</option>
+              <option value="5" selected>5 × 5</option>
+              <option value="7">7 × 7</option>
+            </select>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RasterMetadataInspector — Лабораторная работа № 2</title>
+  <style>
+    :root {
+      --bg-main: #1e1f22;
+      --bg-panel: #2b2d30;
+      --bg-input: #1e1f22;
+      --bg-hover: #35383d;
+      --bg-selected: #2c4a66;
+      --border: #3f4247;
+      --text-main: #e6e8eb;
+      --text-muted: #9da3ae;
+      --accent: #3498db;
+      --ok-bg: rgba(46, 204, 113, 0.12);
+      --ok-border: #2ecc71;
+      --ok-text: #2ecc71;
+      --btn-green: #27ae60;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      padding: 18px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header, .toolbar, .card, .status-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    header {
+      padding: 13px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    header h1 {
+      font-size: 1.12rem;
+      font-weight: 600;
+    }
+
+    header span {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .toolbar {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: #3a3d42;
+      color: var(--text-main);
+      border: 1px solid #52565e;
+      padding: 8px 14px;
+      border-radius: 5px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button:hover {
+      background: #484c54;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: #2980b9;
+    }
+
+    button.success {
+      background: var(--btn-green);
+      border-color: var(--btn-green);
+      color: #fff;
+    }
+
+    button.success:hover {
+      background: #219150;
+    }
+
+    .toolbar-info {
+      margin-left: auto;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 1050px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      padding: 14px 16px;
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .dropzone {
+      border: 1.5px dashed #555961;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      text-align: center;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(52, 152, 219, 0.1);
+      color: var(--text-main);
+    }
+
+    .table-wrap {
+      max-height: 440px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #35383d;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: #232528;
+      color: var(--accent);
+      font-weight: 600;
+      z-index: 1;
+    }
+
+    tbody tr {
+      cursor: pointer;
+    }
+
+    tbody tr:hover {
+      background: var(--bg-hover);
+    }
+
+    tbody tr.selected {
+      background: var(--bg-selected);
+    }
+
+    .bonus-list {
+      list-style: none;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      margin-bottom: 12px;
+    }
+
+    .bonus-list li {
+      color: var(--text-muted);
+    }
+
+    .bonus-list strong {
+      color: var(--text-main);
+    }
+
+    .dqt-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 3px;
+      background: var(--bg-input);
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+      font-family: monospace;
+      font-size: 0.76rem;
+      text-align: center;
+    }
+
+    .dqt-cell {
+      padding: 4px 2px;
+      border-radius: 3px;
+      background: rgba(52, 152, 219, 0.18);
+      color: #e6e8eb;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 2px;
+      background: var(--bg-input);
+      padding: 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+
+    .pal-cell {
+      aspect-ratio: 1;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    .header-dump {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: #c8ced6;
+      white-space: pre-wrap;
+      max-height: 210px;
+      overflow: auto;
+    }
+
+    .status-panel {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      padding: 12px 18px;
+      font-size: 0.88rem;
+    }
+
+    .status-title {
+      font-weight: 600;
+      color: var(--ok-text);
+      margin-bottom: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>RasterMetadataInspector — Лабораторная работа № 2</h1>
+      <span>Форматы: JPEG • GIF • TIFF • BMP • PNG • PCX (Magic Bytes + Binary Header Parser)</span>
+    </header>
+
+    <div class="toolbar">
+      <button type="button" class="primary" id="btnFolder">Открыть папку...</button>
+      <button type="button" id="btnFiles">Выбрать файлы...</button>
+      <button type="button" id="btnDemo">Загрузить демо-набор Lab#2</button>
+      <button type="button" class="success" id="btnCsv">Экспорт в CSV</button>
+      <button type="button" id="btnClear">Очистить</button>
+      <input type="file" id="inputFolder" webkitdirectory directory multiple style="display:none" />
+      <input type="file" id="inputFiles" multiple accept=".jpg,.jpeg,.gif,.tif,.tiff,.bmp,.png,.pcx,image/*" style="display:none" />
+      <div class="toolbar-info" id="toolbarInfo">Загрузка...</div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <div class="card-title">Таблица характеристик растровых файлов</div>
+        <div class="dropzone" id="dropzone">
+          Перетащите сюда файлы или папки (JPG, GIF, TIF, BMP, PNG, PCX) для мгновенного анализа заголовков
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Имя файла</th>
+                <th>Формат</th>
+                <th>Размер (px)</th>
+                <th>Разрешение (DPI)</th>
+                <th>Глубина</th>
+                <th>Сжатие</th>
+              </tr>
