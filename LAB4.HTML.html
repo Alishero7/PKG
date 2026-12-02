@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RasterAlgorithmsStudio — Лабораторная работа № 4</title>
+  <style>
+    :root {
+      --bg-main: #1e1f22;
+      --bg-panel: #2b2d30;
+      --bg-input: #1e1f22;
+      --border: #3f4247;
+      --text-main: #e6e8eb;
+      --text-muted: #9da3ae;
+      --accent: #3498db;
+      --green: #2ecc71;
+      --ok-bg: rgba(46, 204, 113, 0.12);
+      --ok-border: #2ecc71;
+      --ok-text: #2ecc71;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: var(--bg-main); color: var(--text-main); padding: 16px; min-height: 100vh; }
+    .container { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    header, .card, .log-panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; }
+    header { padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header h1 { font-size: 1.1rem; font-weight: 600; }
+    header span { font-size: 0.83rem; color: var(--text-muted); }
+    .top-grid { display: grid; grid-template-columns: 335px 1fr; gap: 14px; align-items: start; }
+    .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+    @media (max-width: 1050px) { .top-grid, .bottom-grid { grid-template-columns: 1fr; } }
+    .card { padding: 14px 16px; min-width: 0; }
+    .card-title { font-size: 0.94rem; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
+    .radio-group { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; font-size: 0.86rem; }
+    .radio-group label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .coords-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 3px; }
+    input[type="number"] { width: 100%; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border); padding: 5px 7px; border-radius: 4px; font-family: monospace; font-size: 0.86rem; }
+    .scale-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-size: 0.84rem; color: var(--text-muted); }
+    .scale-btns { display: flex; gap: 6px; }
+    button { background: #3a3d42; color: var(--text-main); border: 1px solid #555961; padding: 6px 11px; border-radius: 5px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: background .15s; }
+    button:hover { background: #484c54; }
+    button.primary { width: 100%; padding: 9px 12px; background: var(--accent); border-color: var(--accent); color: #fff; margin-bottom: 12px; }
+    button.primary:hover { background: #2980b9; }
+    .bench-box { background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-family: monospace; font-size: 0.79rem; line-height: 1.55; color: #d2d7de; white-space: pre-wrap; }
+    #gridCanvas { width: 100%; height: 460px; background: #17181b; border-radius: 6px; border: 1px solid var(--border); display: block; cursor: crosshair; }
+    .trace-box { background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-family: monospace; font-size: 0.78rem; line-height: 1.5; color: #cfd5dd; max-height: 230px; overflow: auto; white-space: pre; }
+    #chartCanvas { width: 100%; height: 230px; background: #17181b; border-radius: 6px; border: 1px solid var(--border); display: block; }
+    .log-panel { background: var(--ok-bg); border-color: var(--ok-border); padding: 12px 16px; font-size: 0.88rem; }
+    .log-title { font-weight: 600; color: var(--ok-text); margin-bottom: 3px; }
+    #logText { font-family: monospace; font-size: 0.82rem; color: #d2d7de; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>RasterAlgorithmsStudio — Лабораторная работа № 4</h1>
+      <span>Пошаговый алгоритм • ЦДА (DDA) • Брезенхем (отрезок и окружность) • Дискретная сетка</span>
+    </header>
+
+    <div class="top-grid">
+      <div class="card">
+        <div class="card-title">1. Алгоритм растеризации</div>
+        <div class="radio-group" id="algoGroup">
+          <label><input type="radio" name="algo" value="step" /> Пошаговый алгоритм (Step-by-Step)</label>
+          <label><input type="radio" name="algo" value="dda" /> Алгоритм ЦДА (DDA)</label>
+          <label><input type="radio" name="algo" value="bres_line" checked /> Алгоритм Брезенхема (Отрезок)</label>
+          <label><input type="radio" name="algo" value="bres_circle" /> Алгоритм Брезенхема (Окружность)</label>
+        </div>
+
+        <div class="card-title">2. Координаты и масштаб сетки</div>
+        <div class="coords-grid">
+          <div class="field"><label for="x0">X₀</label><input type="number" id="x0" value="1" step="1" /></div>
+          <div class="field"><label for="y0">Y₀</label><input type="number" id="y0" value="1" step="1" /></div>
+          <div class="field"><label for="x1">X₁</label><input type="number" id="x1" value="8" step="1" /></div>
+          <div class="field"><label for="y1">Y₁</label><input type="number" id="y1" value="5" step="1" /></div>
+          <div class="field"><label for="xc">Центр Xc</label><input type="number" id="xc" value="9" step="1" /></div>
+          <div class="field"><label for="yc">Центр Yc</label><input type="number" id="yc" value="10" step="1" /></div>
+        </div>
+        <div class="coords-grid" style="grid-template-columns: 1fr 1fr;">
+          <div class="field"><label for="rad">Радиус R</label><input type="number" id="rad" value="4" min="1" max="40" step="1" /></div>
+          <div class="field"><label for="benchCount">Серия замера</label><input type="number" id="benchCount" value="1000" min="100" max="10000" step="100" /></div>
+        </div>
+
+        <div class="scale-bar">
+          <span id="scaleLabel">Масштаб: 26 px/ед.</span>
+          <div class="scale-btns">
+            <button type="button" id="btnZoomOut">[-]</button>
+            <button type="button" id="btnZoomIn">[+]</button>
+            <button type="button" id="btnResetView">Сброс</button>
+          </div>
+        </div>
+
+        <button type="button" class="primary" id="btnRun">Построить и измерить время</button>
+
+        <div class="bench-box" id="benchBox">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" id="canvasTitle">Дискретная сетка координат (привязка целочисленных узлов к ячейкам растра)</div>
+        <canvas id="gridCanvas"></canvas>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="card">
+        <div class="card-title" id="traceTitle">Пошаговая трассировка вычислений</div>
+        <div class="trace-box" id="traceBox">—</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Сравнение времени выполнения алгоритмов (мс на серию)</div>
+        <canvas id="chartCanvas"></canvas>
+      </div>
+    </div>
+
+    <div class="log-panel">
+      <div class="log-title">Статус вычислительного ядра:</div>
+      <div id="logText">Инициализация...</div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   RasterAlgorithmsStudio — Lab #4
+   ============================================================ */
+
+const $ = id => document.getElementById(id);
+
+const ALGO_LABELS = {
+  step:        'Пошаговый',
+  dda:         'ЦДА (DDA)',
+  bres_line:   'Брезенхем (отрезок)',
+  bres_circle: 'Брезенхем (окружность)'
+};
+
+const state = {
+  scale: 26,
+  currentAlgo: 'bres_line',
+  lastPoints: [],
+  lastAlgo: 'bres_line',
+  lastParams: null
+};
+
+/* ============================================================
+   АЛГОРИТМЫ РАСТЕРИЗАЦИИ
+   ============================================================ */
+
+/* --- Пошаговый (naive) --- */
+function stepLine(x0, y0, x1, y1) {
+  const points = [];
+  const trace = [];
+  const dx = x1 - x0, dy = y1 - y0;
+  const adx = Math.abs(dx), ady = Math.abs(dy);
+
+  trace.push(`Отрезок: (${x0}, ${y0}) → (${x1}, ${y1})`);
+  trace.push(`dx = ${dx}, dy = ${dy}, |dx| = ${adx}, |dy| = ${ady}`);
+
+  if (adx >= ady) {
+    trace.push('Ведущая ось: X (|dx| ≥ |dy|)');
+    const step = dx >= 0 ? 1 : -1;
+    const m = dx === 0 ? 0 : dy / dx;
+    trace.push(`m = dy/dx = ${m.toFixed(4)}`);
+    for (let x = x0; ; x += step) {
+      const yf = y0 + m * (x - x0);
+      const y = Math.round(yf);
+      points.push([x, y]);
+      trace.push(`x=${x}\ty=${yf.toFixed(3)} → (${x}, ${y})`);
+      if (x === x1) break;
+    }
+  } else {
+    trace.push('Ведущая ось: Y (|dy| > |dx|)');
+    const step = dy >= 0 ? 1 : -1;
+    const m = dx === 0 ? 0 : dx / dy;
+    trace.push(`m = dx/dy = ${m.toFixed(4)}`);
+    for (let y = y0; ; y += step) {
+      const xf = x0 + m * (y - y0);
+      const x = Math.round(xf);
+      points.push([x, y]);
+      trace.push(`y=${y}\tx=${xf.toFixed(3)} → (${x}, ${y})`);
+      if (y === y1) break;
+    }
+  }
+  return { points, trace };
+}
+
+/* --- ЦДА (DDA) --- */
+function ddaLine(x0, y0, x1, y1) {
+  const points = [];
+  const trace = [];
+  const dx = x1 - x0, dy = y1 - y0;
+  const N = Math.max(Math.abs(dx), Math.abs(dy));
+
+  trace.push(`Отрезок: (${x0}, ${y0}) → (${x1}, ${y1})`);
+  trace.push(`dx = ${dx}, dy = ${dy}, N = max(|dx|, |dy|) = ${N}`);
+
+  if (N === 0) {
+    points.push([x0, y0]);
+    trace.push(`Вырожденный отрезок: единственная точка (${x0}, ${y0})`);
+    return { points, trace };
+  }
+
+  const xInc = dx / N, yInc = dy / N;
+  trace.push(`xInc = ${xInc.toFixed(4)}, yInc = ${yInc.toFixed(4)}`);
+
+  let x = x0, y = y0;
+  for (let i = 0; i <= N; i++) {
+    const px = Math.round(x), py = Math.round(y);
+    points.push([px, py]);
+    trace.push(`i=${i}\tx=${x.toFixed(3)}\ty=${y.toFixed(3)} → (${px}, ${py})`);
+    x += xInc;
+    y += yInc;
+  }
+  return { points, trace };
+}
+
+/* --- Брезенхем: отрезок --- */
+function bresenhamLine(x0, y0, x1, y1) {
+  const points = [];
+  const trace = [];
+  let x = x0, y = y0;
+  const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+
+  trace.push(`Отрезок: (${x0}, ${y0}) → (${x1}, ${y1})`);
+  trace.push(`dx=${dx}, dy=${dy}, sx=${sx}, sy=${sy}, err₀ = dx − dy = ${err}`);
+
+  let step = 0;
+  while (true) {
+    points.push([x, y]);
+    trace.push(`[${step++}] (${x}, ${y})   err=${err}`);
+    if (x === x1 && y === y1) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x += sx; }
+    if (e2 <  dx) { err += dx; y += sy; }
+  }
+  return { points, trace };
+}
+
+/* --- Брезенхем: окружность --- */
+function bresenhamCircle(xc, yc, r) {
+  const points = [];
+  const trace = [];
+  const seen = new Set();
+  const add = (x, y) => {
+    const k = x + ',' + y;
+    if (!seen.has(k)) { seen.add(k); points.push([x, y]); }
+  };
+
+  let x = 0, y = r;
+  let d = 3 - 2 * r;
+
+  trace.push(`Центр (${xc}, ${yc}), R = ${r}`);
+  trace.push(`x₀ = 0, y₀ = ${r}, d₀ = 3 − 2R = ${d}`);
+
+  while (y >= x) {
+    add(xc + x, yc + y); add(xc - x, yc + y);
+    add(xc + x, yc - y); add(xc - x, yc - y);
+    add(xc + y, yc + x); add(xc - y, yc + x);
+    add(xc + y, yc - x); add(xc - y, yc - x);
+
+    trace.push(`x=${x}, y=${y}, d=${d}`);
+
+    x++;
+    if (d > 0) {
+      y--;
+      d += 4 * (x - y) + 10;
+    } else {
+      d += 4 * x + 6;
+    }
+  }
+  return { points, trace };
+}
+
+/* --- Диспетчер --- */
+function runAlgorithm(algo, p) {
+  switch (algo) {
+    case 'step':        return stepLine(p.x0, p.y0, p.x1, p.y1);
+    case 'dda':         return ddaLine(p.x0, p.y0, p.x1, p.y1);
+    case 'bres_line':   return bresenhamLine(p.x0, p.y0, p.x1, p.y1);
+    case 'bres_circle': return bresenhamCircle(p.xc, p.yc, p.r);
+    default:            return { points: [], trace: [] };
+  }
+}
+
+/* ============================================================
+   CANVAS-ХЕЛПЕРЫ
+   ============================================================ */
+function prepareCanvas(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(2, Math.floor(rect.width));
+  const h = Math.max(2, Math.floor(rect.height));
+  const pw = Math.floor(w * dpr);
+  const ph = Math.floor(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, width: w, height: h };
+}
+
+/* ============================================================
+   ОТРИСОВКА ДИСКРЕТНОЙ СЕТКИ
+   ============================================================ */
+function drawGrid(points) {
+  const canvas = $('gridCanvas');
+  const { ctx, width: W, height: H } = prepareCanvas(canvas);
+  const s = state.scale;
+
+  ctx.fillStyle = '#17181b';
+  ctx.fillRect(0, 0, W, H);
+
+  const cols = Math.floor(W / s);
+  const rows = Math.floor(H / s);
+
+  // Сетка
+  ctx.strokeStyle = '#2c2f35';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i <= cols; i++) {
+    const x = Math.round(i * s) + 0.5;
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, rows * s);
+  }
+  for (let j = 0; j <= rows; j++) {
+    const y = Math.round(j * s) + 0.5;
+    ctx.moveTo(0, y);
+    ctx.lineTo(cols * s, y);
+  }
+  ctx.stroke();
+
+  // Координаты ячеек
+  const fontSize = Math.max(8, Math.floor(s * 0.42));
+  if (s >= 16) {
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#4a4e56';
+    for (let i = 0; i <= cols; i++) {
+      for (let j = 0; j <= rows; j++) {
+        ctx.fillText(`${i},${j}`, i * s + s / 2, j * s + s / 2);
+      }
+    }
+  }
+
+  // Точки алгоритма
+  ctx.fillStyle = 'rgba(52, 152, 219, 0.92)';
+  points.forEach(([x, y]) => {
+    if (x < 0 || y < 0 || x > cols || y > rows) return;
+    ctx.fillRect(x * s + 1, y * s + 1, s - 2, s - 2);
+  });
+
+  // Подписи точек
+  if (s >= 16) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${fontSize}px monospace`;
+    points.forEach(([x, y]) => {
+      if (x < 0 || y < 0 || x > cols || y > rows) return;
+      ctx.fillText(`${x},${y}`, x * s + s / 2, y * s + s / 2);
+    });
+  }
+
+  // Маркеры начала / конца / центра
+  const p = state.lastParams;
+  if (!p) return;
+
+  const drawMarker = (x, y, color) => {
+    if (x < 0 || y < 0 || x > cols || y > rows) return;
+    ctx.fillStyle = color;
+    ctx.fillRect(x * s + 1, y * s + 1, s - 2, s - 2);
+    if (s >= 16) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${fontSize}px monospace`;
+      ctx.fillText(`${x},${y}`, x * s + s / 2, y * s + s / 2);
+    }
+  };
+
+  if (state.lastAlgo === 'bres_circle') {
+    drawMarker(p.xc, p.yc, '#e74c3c');
+  } else {
+    drawMarker(p.x0, p.y0, '#2ecc71');
+    drawMarker(p.x1, p.y1, '#e74c3c');
+  }
+}
+
+/* ============================================================
+   ГИСТОГРАММА-БАР-ЧАРТ БЕНЧМАРКА
+   ============================================================ */
+function drawChart(results) {
+  const canvas = $('chartCanvas');
+  const { ctx, width: W, height: H } = prepareCanvas(canvas);
+
+  ctx.fillStyle = '#17181b';
+  ctx.fillRect(0, 0, W, H);
+
+  const labels = ['Пошаговый', 'DDA', 'Брезенхем', 'Окружность'];
+  const keys   = ['step', 'dda', 'bres_line', 'bres_circle'];
+  const vals   = keys.map(k => results[k] || 0);
+  const max    = Math.max(...vals, 0.001);
+
+  const padL = 56, padR = 16, padT = 24, padB = 34;
+  const chartW = Math.max(10, W - padL - padR);
+  const chartH = Math.max(10, H - padT - padB);
+
+  // Сетка + Y-метки
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillStyle = '#9da3ae';
+  ctx.font = '11px monospace';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (chartH * i) / 4;
+    const v = max * (1 - i / 4);
+    ctx.fillText(v < 1 ? v.toFixed(3) : v.toFixed(2), padL - 6, y);
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(padL + chartW, y);
+    ctx.stroke();
+  }
+
+  // Оси
+  ctx.strokeStyle = '#3f4247';
+  ctx.beginPath();
+  ctx.moveTo(padL, padT);
+  ctx.lineTo(padL, padT + chartH);
+  ctx.lineTo(padL + chartW, padT + chartH);
+  ctx.stroke();
+
+  // Столбцы
+  const slotW = chartW / keys.length;
+  const barW  = Math.min(slotW * 0.6, 60);
+  keys.forEach((key, i) => {
+    const v = vals[i];
+    const bh = Math.max(v === 0 ? 0 : 2, (v / max) * chartH);
+    const bx = padL + slotW * i + (slotW - barW) / 2;
+    const by = padT + chartH - bh;
+    const isCurrent = state.currentAlgo === key;
+
+    const grad = ctx.createLinearGradient(0, by, 0, padT + chartH);
+    if (isCurrent) {
+      grad.addColorStop(0, '#2ecc71');
+      grad.addColorStop(1, '#1e8449');
+    } else {
+      grad.addColorStop(0, '#5dade2');
+      grad.addColorStop(1, '#2980b9');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx, by, barW, bh);
+
+    ctx.fillStyle = '#e6e8eb';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.font = 'bold 11px monospace';
+    if (v > 0) ctx.fillText(v.toFixed(2), bx + barW / 2, by - 4);
+
+    ctx.fillStyle = isCurrent ? '#2ecc71' : '#9da3ae';
+    ctx.textBaseline = 'top';
+    ctx.font = '11px monospace';
+    ctx.fillText(labels[i], bx + barW / 2, padT + chartH + 6);
+  });
+}
+
+/* ============================================================
+   БЕНЧМАРК
+   ============================================================ */
+function benchmark(algo, params, count) {
+  const warm = Math.min(20, count);
+  for (let i = 0; i < warm; i++) runAlgorithm(algo, params);
+  const t0 = performance.now();
+  for (let i = 0; i < count; i++) runAlgorithm(algo, params);
+  return performance.now() - t0;
+}
+
+/* ============================================================
+   ПАРАМЕТРЫ И ВАЛИДАЦИЯ
+   ============================================================ */
+function clampInt(v, min, max, def) {
+  const n = parseInt(v, 10);
+  if (isNaN(n)) return def;
+  return Math.max(min, Math.min(max, n));
+}
+
+function getParams() {
+  return {
+    x0: clampInt($('x0').value, 0, 200, 1),
+    y0: clampInt($('y0').value, 0, 200, 1),
+    x1: clampInt($('x1').value, 0, 200, 8),
+    y1: clampInt($('y1').value, 0, 200, 5),
+    xc: clampInt($('xc').value, 0, 200, 9),
+    yc: clampInt($('yc').value, 0, 200, 10),
+    r:  clampInt($('rad').value, 1, 80, 4)
+  };
+}
+
+/* ============================================================
+   ЗАПУСК
+   ============================================================ */
+function build() {
+  const algo = state.currentAlgo;
+  const params = getParams();
+  state.lastAlgo = algo;
+  state.lastParams = params;
+
+  const result = runAlgorithm(algo, params);
+  state.lastPoints = result.points;
+
+  drawGrid(result.points);
+
+  // Трассировка
+  const traceBox = $('traceBox');
+  traceBox.textContent = result.trace.join('\n');
+  traceBox.scrollTop = 0;
+
+  // Бенчмарк текущего алгоритма
+  const count = clampInt($('benchCount').value, 100, 20000, 1000);
+  const curTime = benchmark(algo, params, count);
+
+  $('benchBox').textContent =
+    `Алгоритм:          ${ALGO_LABELS[algo]}\n` +
+    `Серия:             ${count} запусков\n` +
+    `Суммарное время:   ${curTime.toFixed(3)} мс\n` +
+    `Среднее / запуск:  ${(curTime / count).toFixed(5)} мс\n` +
+    `Точек:             ${result.points.length}`;
+
+  // Сравнение всех алгоритмов
+  const benchN = Math.min(count, 2000);
+  const all = {
+    step:        benchmark('step',        params, benchN),
+    dda:         benchmark('dda',         params, benchN),
+    bres_line:   benchmark('bres_line',   params, benchN),
+    bres_circle: benchmark('bres_circle', params, benchN)
+  };
+  drawChart(all);
+
+  $('logText').textContent =
+    `Построение: ${ALGO_LABELS[algo]} | ` +
+    `Точек: ${result.points.length} | ` +
+    `Серия (${count}): ${curTime.toFixed(3)} мс`;
+}
+
+/* ============================================================
+   ИНИЦИАЛИЗАЦИЯ
+   ============================================================ */
+function updateScale() {
+  $('scaleLabel').textContent = `Масштаб: ${state.scale} px/ед.`;
+  drawGrid(state.lastPoints);
+}
+
+function updateCanvasTitle() {
+  const titles = {
+    step:        'Пошаговый алгоритм — дискретная сетка',
+    dda:         'ЦДА (DDA) — дискретная сетка',
+    bres_line:   'Брезенхем (отрезок) — дискретная сетка',
+    bres_circle: 'Брезенхем (окружность) — дискретная сетка'
+  };
+  const traceTitles = {
+    step:        'Пошаговая трассировка: пошаговый алгоритм',
+    dda:         'Пошаговая трассировка: ЦДА (DDA)',
+    bres_line:   'Пошаговая трассировка: Брезенхем (отрезок)',
+    bres_circle: 'Пошаговая трассировка: Брезенхем (окружность)'
+  };
+  $('canvasTitle').textContent = titles[state.currentAlgo] || 'Дискретная сетка';
+  $('traceTitle').textContent  = traceTitles[state.currentAlgo] || 'Пошаговая трассировка';
+}
+
+function init() {
+  document.querySelectorAll('input[name="algo"]').forEach(radio => {
+    radio.addEventListener('change', e => {
+      state.currentAlgo = e.target.value;
+      updateCanvasTitle();
+    });
+  });
+
+  $('btnRun').addEventListener('click', build);
+
+  $('btnZoomIn').addEventListener('click', () => {
+    state.scale = Math.min(90, state.scale + 6);
+    updateScale();
+  });
+  $('btnZoomOut').addEventListener('click', () => {
+    state.scale = Math.max(10, state.scale - 6);
+    updateScale();
+  });
+  $('btnResetView').addEventListener('click', () => {
+    state.scale = 26;
+    updateScale();
+  });
+
+  // Enter в любом input — построить
+  document.querySelectorAll('input[type="number"]').forEach(inp => {
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); build(); }
+    });
+  });
+
+  const checked = document.querySelector('input[name="algo"]:checked');
+  if (checked) state.currentAlgo = checked.value;
+
+  updateCanvasTitle();
+  $('scaleLabel').textContent = `Масштаб: ${state.scale} px/ед.`;
+
+  // Первичный запуск — после того как браузер посчитает layout
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try {
+      build();
+    } catch (err) {
+      console.error(err);
+      $('logText').textContent = 'Ошибка инициализации: ' + err.message;
+    }
+  }));
+
+  // Перерисовка при изменении размера окна
+  let rtimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(rtimer);
+    rtimer = setTimeout(() => {
+      if (state.lastPoints.length || state.lastParams) {
+        drawGrid(state.lastPoints);
+      }
+    }, 140);
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+</script>
+</body>
+</html>

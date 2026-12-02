@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RasterMetadataInspector — Лабораторная работа № 2</title>
+  <style>
+    :root {
+      --bg-main: #1e1f22;
+      --bg-panel: #2b2d30;
+      --bg-input: #1e1f22;
+      --bg-hover: #35383d;
+      --bg-selected: #2c4a66;
+      --border: #3f4247;
+      --text-main: #e6e8eb;
+      --text-muted: #9da3ae;
+      --accent: #3498db;
+      --ok-bg: rgba(46, 204, 113, 0.12);
+      --ok-border: #2ecc71;
+      --ok-text: #2ecc71;
+      --btn-green: #27ae60;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: var(--bg-main); color: var(--text-main); padding: 18px; min-height: 100vh; }
+    .container { max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    header, .toolbar, .card, .status-panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; }
+    header { padding: 13px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header h1 { font-size: 1.12rem; font-weight: 600; }
+    header span { font-size: 0.84rem; color: var(--text-muted); }
+    .toolbar { padding: 12px 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    button {
+      background: #3a3d42; color: var(--text-main); border: 1px solid #52565e;
+      padding: 8px 14px; border-radius: 5px; font-size: 0.88rem; font-weight: 500;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: #484c54; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: #2980b9; }
+    button.success { background: var(--btn-green); border-color: var(--btn-green); color: #fff; }
+    button.success:hover { background: #219150; }
+    .toolbar-info { margin-left: auto; font-size: 0.85rem; color: var(--text-muted); }
+    .main-grid { display: grid; grid-template-columns: 1fr 390px; gap: 14px; align-items: start; }
+    @media (max-width: 1050px) { .main-grid { grid-template-columns: 1fr; } }
+    .card { padding: 14px 16px; }
+    .card-title { font-size: 0.95rem; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
+    .dropzone {
+      border: 1.5px dashed #555961; border-radius: 6px; padding: 8px 12px;
+      font-size: 0.84rem; color: var(--text-muted); margin-bottom: 10px;
+      text-align: center; transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: rgba(52, 152, 219, 0.1); color: var(--text-main); }
+    .table-wrap { max-height: 440px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #35383d; text-align: left; white-space: nowrap; }
+    th { position: sticky; top: 0; background: #232528; color: var(--accent); font-weight: 600; z-index: 1; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: var(--bg-hover); }
+    tbody tr.selected { background: var(--bg-selected); }
+    .bonus-list { list-style: none; font-size: 0.86rem; line-height: 1.55; margin-bottom: 12px; }
+    .bonus-list li { color: var(--text-muted); }
+    .bonus-list strong { color: var(--text-main); }
+    .dqt-grid {
+      display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px;
+      background: var(--bg-input); padding: 8px; border-radius: 6px;
+      border: 1px solid var(--border); margin-bottom: 12px;
+      font-family: monospace; font-size: 0.76rem; text-align: center;
+    }
+    .dqt-cell { padding: 4px 2px; border-radius: 3px; background: rgba(52, 152, 219, 0.18); color: #e6e8eb; }
+    .palette-grid {
+      display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px;
+      background: var(--bg-input); padding: 6px; border-radius: 6px;
+      border: 1px solid var(--border); margin-bottom: 8px;
+      max-height: 200px; overflow: auto;
+    }
+    .pal-cell { aspect-ratio: 1; border-radius: 2px; cursor: pointer; }
+    .header-dump {
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px;
+      padding: 10px; font-family: monospace; font-size: 0.78rem; line-height: 1.45;
+      color: #c8ced6; white-space: pre-wrap; max-height: 210px; overflow: auto;
+    }
+    .status-panel { background: var(--ok-bg); border-color: var(--ok-border); padding: 12px 18px; font-size: 0.88rem; }
+    .status-title { font-weight: 600; color: var(--ok-text); margin-bottom: 3px; }
+    .placeholder { grid-column: 1 / -1; padding: 6px; color: var(--text-muted); font-size: 0.8rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>RasterMetadataInspector — Лабораторная работа № 2</h1>
+      <span>Форматы: JPEG • GIF • TIFF • BMP • PNG • PCX (Magic Bytes + Binary Header Parser)</span>
+    </header>
+
+    <div class="toolbar">
+      <button type="button" class="primary" id="btnFolder">Открыть папку...</button>
+      <button type="button" id="btnFiles">Выбрать файлы...</button>
+      <button type="button" id="btnDemo">Загрузить демо-набор Lab#2</button>
+      <button type="button" class="success" id="btnCsv">Экспорт в CSV</button>
+      <button type="button" id="btnClear">Очистить</button>
+      <input type="file" id="inputFolder" webkitdirectory directory multiple style="display:none" />
+      <input type="file" id="inputFiles" multiple accept=".jpg,.jpeg,.gif,.tif,.tiff,.bmp,.png,.pcx,image/*" style="display:none" />
+      <div class="toolbar-info" id="toolbarInfo">Нет файлов</div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <div class="card-title">Таблица характеристик растровых файлов</div>
+        <div class="dropzone" id="dropzone">
+          Перетащите сюда файлы или папки (JPG, GIF, TIF, BMP, PNG, PCX) для мгновенного анализа заголовков
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Имя файла</th>
+                <th>Формат</th>
+                <th>Размер (px)</th>
+                <th>Разрешение (DPI)</th>
+                <th>Глубина</th>
+                <th>Сжатие</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Детали выбранного файла</div>
+        <ul class="bonus-list">
+          <li><strong>Файл:</strong> <span id="bFile">—</span></li>
+          <li><strong>Формат:</strong> <span id="bFormat">—</span></li>
+          <li><strong>Размер файла:</strong> <span id="bSize">—</span></li>
+          <li><strong>Размер:</strong> <span id="bDims">—</span></li>
+          <li><strong>DPI:</strong> <span id="bDpi">—</span></li>
+          <li><strong>Глубина:</strong> <span id="bDepth">—</span></li>
+          <li><strong>Сжатие:</strong> <span id="bComp">—</span></li>
+        </ul>
+        <div class="card-title" style="margin-top:8px">Квантование (JPEG DQT)</div>
+        <div class="dqt-grid" id="dqtGrid">
+          <div class="placeholder">Нет данных DQT (только для JPEG)</div>
+        </div>
+        <div class="card-title">Палитра</div>
+        <div class="palette-grid" id="paletteGrid">
+          <div class="placeholder">Палитра не используется</div>
+        </div>
+        <div class="card-title">Дамп заголовка</div>
+        <div class="header-dump" id="headerDump">—</div>
+      </div>
+    </div>
+
+    <div class="status-panel">
+      <div class="status-title" id="statusTitle">Готово</div>
+      <div id="statusText">Загрузите файлы для начала анализа.</div>
+    </div>
+  </div>
+
+<script>
+/* =========================================================
+   RasterMetadataInspector — JavaScript
+   ========================================================= */
+const $ = (id) => document.getElementById(id);
+const state = { files: [], selected: null };
+
+/* ---------- Утилиты ---------- */
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function formatSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1024 / 1024).toFixed(2) + ' MB';
+}
+function hexDump(bytes, start, end) {
+  end = Math.min(end, bytes.length);
+  const lines = [];
+  for (let i = start; i < end; i += 16) {
+    let hex = '', ascii = '';
+    for (let j = 0; j < 16; j++) {
+      const b = bytes[i + j];
+      if (i + j < end && b !== undefined) {
+        hex += b.toString(16).padStart(2, '0') + ' ';
+        ascii += (b >= 32 && b < 127) ? String.fromCharCode(b) : '.';
+      } else { hex += '   '; ascii += ' '; }
+    }
+    lines.push(i.toString(16).padStart(8, '0') + '  ' + hex + ' ' + ascii);
+  }
+  return lines.join('\n');
+}
+async function readAsArrayBuffer(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsArrayBuffer(file);
+  });
+}
+
+/* ---------- Определение формата по magic bytes ---------- */
+function detectFormat(b) {
+  if (b.length >= 8 && b[0]===0x89 && b[1]===0x50 && b[2]===0x4E && b[3]===0x47 &&
+      b[4]===0x0D && b[5]===0x0A && b[6]===0x1A && b[7]===0x0A) return 'PNG';
+  if (b.length >= 3 && b[0]===0xFF && b[1]===0xD8 && b[2]===0xFF) return 'JPEG';
+  if (b.length >= 6) {
+    const s = String.fromCharCode(b[0],b[1],b[2],b[3],b[4],b[5]);
+    if (s === 'GIF87a' || s === 'GIF89a') return 'GIF';
+  }
+  if (b.length >= 2 && b[0]===0x42 && b[1]===0x4D) return 'BMP';
+  if (b.length >= 4) {
+    if ((b[0]===0x49 && b[1]===0x49 && b[2]===0x2A && b[3]===0x00) ||
+        (b[0]===0x4D && b[1]===0x4D && b[2]===0x00 && b[3]===0x2A)) return 'TIFF';
+  }
+  if (b.length >= 128 && b[0] === 0x0A && b[1] <= 5) return 'PCX';
+  return null;
+}
+
+/* ---------- PNG ---------- */
+function parsePNG(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let off = 8, width = 0, height = 0, bitDepth = 0, colorType = 0;
+  let dpiX = null, dpiY = null;
+  const palette = [];
+  const colorTypes = {0:'Grayscale',2:'RGB',3:'Indexed',4:'Gray+Alpha',6:'RGBA'};
+  let headerDump = 'PNG signature: 89 50 4E 47 0D 0A 1A 0A\n';
+
+  while (off + 8 <= bytes.length) {
+    const len = dv.getUint32(off);
+    const type = String.fromCharCode(bytes[off+4], bytes[off+5], bytes[off+6], bytes[off+7]);
+    const dataStart = off + 8;
+    if (dataStart + len > bytes.length) break;
+
+    if (type === 'IHDR') {
+      width  = dv.getUint32(dataStart);
+      height = dv.getUint32(dataStart + 4);
+      bitDepth  = bytes[dataStart + 8];
+      colorType = bytes[dataStart + 9];
+      headerDump += `IHDR: ${width}x${height}, bitDepth=${bitDepth}, colorType=${colorType} (${colorTypes[colorType]||'?'})\n`;
+    } else if (type === 'pHYs') {
+      const ppuX = dv.getUint32(dataStart);
+      const ppuY = dv.getUint32(dataStart + 4);
+      const unit = bytes[dataStart + 8];
+      if (unit === 1) {
+        dpiX = Math.round(ppuX * 0.0254);
+        dpiY = Math.round(ppuY * 0.0254);
+      }
+    } else if (type === 'PLTE') {
+      for (let i = 0; i < len; i += 3) {
+        palette.push(`rgb(${bytes[dataStart+i]},${bytes[dataStart+i+1]},${bytes[dataStart+i+2]})`);
+      }
+    } else if (type === 'IEND') {
+      break;
+    }
+    off = dataStart + len + 4;
+  }
+  headerDump = hexDump(bytes, 0, Math.min(96, bytes.length)) + '\n' + headerDump;
+  return {
+    format: 'PNG', width, height, dpiX, dpiY,
+    bitDepth: `${bitDepth} bit (${colorTypes[colorType] || '?'})`,
+    compression: 'Deflate (zlib)', palette, dqt: [], headerDump
+  };
+}
+
+/* ---------- JPEG ---------- */
+function parseJPEG(bytes) {
+  let off = 2;
+  let width = 0, height = 0, bitDepth = 8;
+  let dpiX = null, dpiY = null;
+  const dqtTables = [];
+  let headerDump = 'SOI: FF D8\n';
+
+  while (off < bytes.length - 1) {
+    if (bytes[off] !== 0xFF) { off++; continue; }
+    const marker = bytes[off + 1];
+    if (marker === 0xD8) { off += 2; continue; }
+    if (marker === 0xD9) { headerDump += 'EOI\n'; break; }
+    if (marker === 0xDA) { headerDump += 'SOS (start of scan)\n'; break; }
+    if (marker >= 0xD0 && marker <= 0xD7) { off += 2; continue; }
+    if (marker === 0x01) { off += 2; continue; }
+    const len = (bytes[off+2] << 8) | bytes[off+3];
+
+    if (marker === 0xE0) {
+      const s = String.fromCharCode(bytes[off+4], bytes[off+5], bytes[off+6], bytes[off+7]);
+      if (s === 'JFIF') {
+        const units = bytes[off + 11];
+        const xd = (bytes[off+12] << 8) | bytes[off+13];
+        const yd = (bytes[off+14] << 8) | bytes[off+15];
+        if (units === 1) { dpiX = xd; dpiY = yd; }
+        else if (units === 2) { dpiX = Math.round(xd * 2.54); dpiY = Math.round(yd * 2.54); }
+        else if (xd > 0) { dpiX = xd; dpiY = yd || xd; }
+        headerDump += `APP0 JFIF: units=${units}, Xd=${xd}, Yd=${yd}\n`;
+      }
+    }
+    if (marker === 0xDB) {
+      let p = off + 4;
+      const end = off + 2 + len;
+      while (p < end) {
+        const pq = bytes[p];
+        const precision = pq >> 4;
+        const tid = pq & 0x0F;
+        const tbl = [];
+        if (precision === 0) {
+          for (let i = 0; i < 64; i++) tbl.push(bytes[p + 1 + i]);
+          p += 1 + 64;
+        } else {
+          for (let i = 0; i < 64; i++) tbl.push((bytes[p+1+i*2] << 8) | bytes[p+2+i*2]);
+          p += 1 + 128;
+        }
+        dqtTables.push({ id: tid, precision, values: tbl });
+      }
+      headerDump += `DQT: tables=${dqtTables.length}\n`;
+    }
+    if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+      bitDepth = bytes[off + 4];
+      height = (bytes[off+5] << 8) | bytes[off+6];
+      width  = (bytes[off+7] << 8) | bytes[off+8];
+      headerDump += `SOF${marker - 0xC0}: ${width}x${height}, ${bitDepth} bits\n`;
+    }
+    off += 2 + len;
+  }
+  const dqt = dqtTables.length ? dqtTables[0].values : [];
+  headerDump = hexDump(bytes, 0, Math.min(128, bytes.length)) + '\n' + headerDump;
+  return {
+    format: 'JPEG', width, height, dpiX, dpiY,
+    bitDepth: bitDepth + ' bit', compression: 'DCT (lossy)', palette: [], dqt, headerDump
+  };
+}
+
+/* ---------- GIF ---------- */
+function parseGIF(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const sig = String.fromCharCode(bytes[0],bytes[1],bytes[2],bytes[3],bytes[4],bytes[5]);
+  const width  = dv.getUint16(6, true);
+  const height = dv.getUint16(8, true);
+  const packed = bytes[10];
+  const bg = bytes[11];
+  const par = bytes[12];
+  const gctFlag = (packed >> 7) & 1;
+  const bitDepth = (packed & 0x07) + 1;
+  const gctSize = 1 << bitDepth;
+  const palette = [];
+  let off = 13;
+  if (gctFlag) {
+    const n = Math.min(gctSize, (bytes.length - off) / 3 | 0);
+    for (let i = 0; i < n; i++) {
+      palette.push(`rgb(${bytes[off+i*3]},${bytes[off+i*3+1]},${bytes[off+i*3+2]})`);
+    }
+  }
+  const headerDump = hexDump(bytes, 0, Math.min(64, bytes.length)) +
+    `\nSignature: ${sig}\nSize: ${width}x${height}\n` +
+    `Packed: 0x${packed.toString(16).padStart(2,'0')}\n` +
+    `GCT: ${gctFlag ? 'yes' : 'no'} (${gctSize} colors)\n` +
+    `BG index: ${bg}\nPixel aspect ratio byte: ${par}\n`;
+  return {
+    format: 'GIF', width, height,
+    dpiX: 72, dpiY: 72,
+    bitDepth: bitDepth + ' bit',
+    compression: 'LZW', palette, dqt: [], headerDump
+  };
+}
+
+/* ---------- BMP ---------- */
+function parseBMP(bytes) {
+  if (bytes.length < 18) throw new Error('BMP: слишком короткий заголовок');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const pixelOffset = dv.getUint32(10, true);
+  const dibSize = dv.getUint32(14, true);
+  let width = 0, height = 0, bitCount = 0, compressionCode = 0;
+  let xppm = 0, yppm = 0;
+  if (dibSize >= 40 && bytes.length >= 54) {
+    width  = dv.getInt32(18, true);
+    height = dv.getInt32(22, true);
+    bitCount = dv.getUint16(28, true);
+    compressionCode = dv.getUint32(30, true);
+    xppm = dv.getInt32(38, true);
+    yppm = dv.getInt32(42, true);
+  }
+  if (height < 0) height = -height;
+  const compNames = {0:'None (RGB)', 1:'RLE8', 2:'RLE4', 3:'BI_BITFIELDS', 4:'JPEG', 5:'PNG'};
+  const compression = compNames[compressionCode] || ('Code ' + compressionCode);
+  const dpiX = xppm ? Math.round(xppm * 0.0254) : null;
+  const dpiY = yppm ? Math.round(yppm * 0.0254) : null;
+  const palette = [];
+  if (bitCount > 0 && bitCount <= 8) {
+    const palStart = 14 + dibSize;
+    const palCount = 1 << bitCount;
+    for (let i = 0; i < palCount; i++) {
+      const p = palStart + i * 4;
+      if (p + 3 >= bytes.length || p >= pixelOffset) break;
+      palette.push(`rgb(${bytes[p+2]},${bytes[p+1]},${bytes[p]})`);
+    }
+  }
+  const headerDump = hexDump(bytes, 0, Math.min(64, bytes.length)) +
+    `\nDIB header size: ${dibSize}\nSize: ${width}x${height}\nBitCount: ${bitCount}\n` +
+    `Compression: ${compression}\nX/Y ppm: ${xppm}/${yppm}\nPixel offset: ${pixelOffset}\n`;
+  return {
+    format: 'BMP', width, height, dpiX, dpiY,
+    bitDepth: bitCount + ' bit', compression, palette, dqt: [], headerDump
+  };
+}
+
+/* ---------- TIFF ---------- */
+function parseTIFF(bytes) {
+  if (bytes.length < 8) throw new Error('TIFF: слишком короткий заголовок');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const little = bytes[0] === 0x49;
+  const getU16 = (o) => little ? dv.getUint16(o, true) : dv.getUint16(o, false);
+  const getU32 = (o) => little ? dv.getUint32(o, true) : dv.getUint32(o, false);
+  const ifdOffset = getU32(4);
+  if (ifdOffset + 2 > bytes.length) throw new Error('TIFF: некорректный IFD offset');
+  const count = getU16(ifdOffset);
+  const typeSize = {1:1, 2:1, 3:2, 4:4, 5:8, 6:1, 7:1, 8:2, 9:4, 10:8, 11:4, 12:8};
+  const tags = {};
+  for (let i = 0; i < count; i++) {
+    const entryOff = ifdOffset + 2 + i * 12;
+    if (entryOff + 12 > bytes.length) break;
+    const tag = getU16(entryOff);
+    const type = getU16(entryOff + 2);
+    const cnt = getU32(entryOff + 4);
+    const valueOff = entryOff + 8;
+    const sz = typeSize[type] || 1;
+    const totalSize = sz * cnt;
+    const dataOff = totalSize <= 4 ? valueOff : getU32(valueOff);
+    let value = null;
+    if (type === 3) value = getU16(dataOff);
+    else if (type === 4) value = getU32(dataOff);
+    else if (type === 1) value = bytes[dataOff];
+    else if (type === 5) {
+      const num = getU32(dataOff), den = getU32(dataOff + 4);
+      value = den ? num / den : 0;
+    }
+    tags[tag] = { type, cnt, value, dataOff };
+  }
+  const width  = tags[256] ? tags[256].value : 0;
+  const height = tags[257] ? tags[257].value : 0;
+  let bitDepth = tags[258] ? tags[258].value : 0;
+  if (tags[258] && tags[258].cnt > 1) bitDepth = getU16(tags[258].dataOff);
+  const compCode = tags[259] ? tags[259].value : 1;
+  const compNames = {1:'None', 2:'CCITT', 3:'CCITT G3', 4:'CCITT G4', 5:'LZW',
+                    6:'JPEG (old)', 7:'JPEG', 8:'Deflate', 32773:'PackBits'};
+  const compression = compNames[compCode] || ('Code ' + compCode);
+  const xres = tags[282] ? tags[282].value : null;
+  const yres = tags[283] ? tags[283].value : null;
+  const resUnit = tags[296] ? tags[296].value : 2;
+  let dpiX = null, dpiY = null;
+  if (xres) {
+    if (resUnit === 3) { dpiX = Math.round(xres * 2.54); dpiY = Math.round((yres || xres) * 2.54); }
+    else { dpiX = Math.round(xres); dpiY = Math.round(yres || xres); }
+  }
+  const headerDump = hexDump(bytes, 0, Math.min(64, bytes.length)) +
+    `\nEndian: ${little ? 'little (II)' : 'big (MM)'}\nIFD offset: ${ifdOffset}\nTags: ${count}\n` +
+    `Size: ${width}x${height}\nBitsPerSample: ${bitDepth}\nCompression: ${compression}\n`;
+  return {
+    format: 'TIFF', width, height, dpiX, dpiY,
+    bitDepth: bitDepth + ' bit', compression, palette: [], dqt: [], headerDump
+  };
+}
+
+/* ---------- PCX ---------- */
+function parsePCX(bytes) {
+  if (bytes.length < 128) throw new Error('PCX: слишком короткий заголовок');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const version = bytes[1];
+  const encoding = bytes[2];
+  const bpp = bytes[3];
+  const xmin = dv.getUint16(4, true);
+  const ymin = dv.getUint16(6, true);
+  const xmax = dv.getUint16(8, true);
+  const ymax = dv.getUint16(10, true);
+  const hdpi = dv.getUint16(12, true);
+  const vdpi = dv.getUint16(14, true);
+  const nplanes = bytes[65];
+  const bpl = dv.getUint16(66, true);
+  const width  = xmax - xmin + 1;
+  const height = ymax - ymin + 1;
+  const totalBits = bpp * nplanes;
+  const compression = encoding === 1 ? 'RLE' : 'None';
+  const palette = [];
+  for (let i = 0; i < 16; i++) {
+    palette.push(`rgb(${bytes[16+i*3]},${bytes[16+i*3+1]},${bytes[16+i*3+2]})`);
+  }
+  if (bytes.length >= 769 && bytes[bytes.length - 769] === 0x0C) {
+    palette.length = 0;
+    const ps = bytes.length - 768;
+    for (let i = 0; i < 256; i++) {
+      palette.push(`rgb(${bytes[ps+i*3]},${bytes[ps+i*3+1]},${bytes[ps+i*3+2]})`);
+    }
+  }
+  const headerDump = hexDump(bytes, 0, Math.min(128, bytes.length)) +
+    `\nVersion: ${version}\nEncoding: ${compression}\nBPP: ${bpp} × ${nplanes} plane(s)\n` +
+    `Size: ${width}x${height}\nDPI: ${hdpi}×${vdpi}\nBytes per line: ${bpl}\n`;
+  return {
+    format: 'PCX', width, height, dpiX: hdpi || null, dpiY: vdpi || null,
+    bitDepth: totalBits + ' bit', compression, palette, dqt: [], headerDump
+  };
+}
+
+/* ---------- Парсинг одного файла ---------- */
+async function parseFile(file) {
+  const buf = await readAsArrayBuffer(file);
+  const bytes = new Uint8Array(buf);
+  const format = detectFormat(bytes);
+  if (!format) {
+    return {
+      name: file.name, file, fileSize: file.size, format: '?',
+      width: 0, height: 0, dpiX: null, dpiY: null,
+      bitDepth: '—', compression: '—',
+      palette: [], dqt: [],
+      headerDump: hexDump(bytes, 0, Math.min(128, bytes.length)) + '\nНеизвестный формат'
+    };
+  }
+  let meta;
+  try {
+    switch (format) {
+      case 'PNG':  meta = parsePNG(bytes);  break;
+      case 'JPEG': meta = parseJPEG(bytes); break;
+      case 'GIF':  meta = parseGIF(bytes);  break;
+      case 'BMP':  meta = parseBMP(bytes);  break;
+      case 'TIFF': meta = parseTIFF(bytes); break;
+      case 'PCX':  meta = parsePCX(bytes);  break;
+    }
+  } catch (e) {
+    meta = {
+      format, width: 0, height: 0, dpiX: null, dpiY: null,
+      bitDepth: '—', compression: '—', palette: [], dqt: [],
+      headerDump: 'Ошибка разбора: ' + e.message
+    };
+  }
+  return Object.assign({ name: file.name, file, fileSize: file.size }, meta);
+}
+
+/* ---------- Добавление файлов ---------- */
+async function addFiles(fileList) {
+  const arr = Array.from(fileList);
+  if (!arr.length) return;
+  updateStatus(`Анализ ${arr.length} файл(ов)...`);
+  for (const f of arr) {
+    try {
+      const m = await parseFile(f);
+      state.files.push(m);
+    } catch (e) {
+      console.error('Не удалось прочитать', f.name, e);
+    }
+  }
+  renderTable();
+  updateToolbarInfo();
+  updateStatus(`Обработано файлов: ${state.files.length}`);
+}
+
+/* ---------- Рендер таблицы ---------- */
+function renderTable() {
+  const tbody = $('tableBody');
+  tbody.innerHTML = '';
+  state.files.forEach((m) => {
+    const tr = document.createElement('tr');
+    if (state.selected === m) tr.classList.add('selected');
+    const dims = (m.width && m.height) ? `${m.width} × ${m.height}` : '—';
+    const dpi = (m.dpiX || m.dpiY) ? `${m.dpiX ?? '—'} × ${m.dpiY ?? '—'}` : '—';
+    tr.innerHTML = `
+      <td>${escapeHtml(m.name)}</td>
+      <td>${escapeHtml(m.format)}</td>
+      <td>${dims}</td>
+      <td>${dpi}</td>
+      <td>${escapeHtml(String(m.bitDepth))}</td>
+      <td>${escapeHtml(String(m.compression))}</td>
+    `;
+    tr.addEventListener('click', () => selectFile(m, tr));
+    tbody.appendChild(tr);
+  });
+}
+
+/* ---------- Выбор файла → панель деталей ---------- */
+function selectFile(m, tr) {
+  state.selected = m;
+  document.querySelectorAll('#tableBody tr').forEach(r => r.classList.remove('selected'));
+  if (tr) tr.classList.add('selected');
+
+  $('bFile').textContent = m.name;
+  $('bFormat').textContent = m.format;
+  $('bSize').textContent = formatSize(m.fileSize);
+  $('bDims').textContent = (m.width && m.height) ? `${m.width} × ${m.height} px` : '—';
+  $('bDpi').textContent = (m.dpiX || m.dpiY) ? `${m.dpiX ?? '—'} × ${m.dpiY ?? '—'} dpi` : '—';
+  $('bDepth').textContent = m.bitDepth || '—';
+  $('bComp').textContent = m.compression || '—';
+
+  /* DQT */
+  const dqtGrid = $('dqtGrid');
+  dqtGrid.innerHTML = '';
+  if (m.dqt && m.dqt.length === 64) {
+    m.dqt.forEach(v => {
+      const c = document.createElement('div');
+      c.className = 'dqt-cell';
+      c.textContent = v;
+      dqtGrid.appendChild(c);
+    });
+  } else {
+    dqtGrid.innerHTML = '<div class="placeholder">Нет данных DQT (только для JPEG)</div>';
+  }
+
+  /* Палитра */
+  const palGrid = $('paletteGrid');
+  palGrid.innerHTML = '';
+  if (m.palette && m.palette.length) {
+    const max = Math.min(m.palette.length, 256);
+    for (let i = 0; i < max; i++) {
+      const c = document.createElement('div');
+      c.className = 'pal-cell';
+      c.style.background = m.palette[i];
+      c.title = `${i}: ${m.palette[i]}`;
+      palGrid.appendChild(c);
+    }
+  } else {
+    palGrid.innerHTML = '<div class="placeholder">Палитра не используется или не найдена</div>';
+  }
+
+  $('headerDump').textContent = m.headerDump || '—';
+}
+
+/* ---------- Экспорт CSV ---------- */
+function exportCsv() {
+  if (!state.files.length) { updateStatus('Нет данных для экспорта'); return; }
+  const rows = [['Имя файла','Формат','Ширина','Высота','DPI X','DPI Y','Глубина','Сжатие','Размер (байт)']];
+  state.files.forEach(m => {
+    rows.push([m.name, m.format, m.width, m.height,
+      m.dpiX ?? '', m.dpiY ?? '', m.bitDepth, m.compression, m.fileSize]);
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const blob = new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'raster_metadata.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  updateStatus('CSV экспортирован');
+}
+
+/* ---------- Демо-набор ---------- */
+async function loadDemo() {
+  updateStatus('Генерация демо-набора Lab#2...');
+  const demo = [];
+
+  /* PNG из canvas */
+  for (const [w, h, color] of [[320, 240, '#3498db'], [640, 480, '#e74c3c'], [100, 100, '#2ecc71']]) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = color; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.font = '20px sans-serif';
+    ctx.fillText(`${w}×${h}`, 12, 32);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    demo.push(new File([blob], `demo_${w}x${h}.png`, {type:'image/png'}));
+  }
+
+  /* JPEG из canvas */
+  {
+    const c = document.createElement('canvas');
+    c.width = 400; c.height = 300;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 400, 300);
+    g.addColorStop(0, '#f39c12');
+    g.addColorStop(1, '#8e44ad');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 400, 300);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    demo.push(new File([blob], 'demo_400x300.jpg', {type:'image/jpeg'}));
+  }
+
+  /* GIF — минимальный, но валидный заголовок */
+  {
+    const gif = new Uint8Array([
+      0x47,0x49,0x46,0x38,0x39,0x61,          // GIF89a
+      0x10,0x00, 0x10,0x00,                    // 16×16
+      0x80, 0x00, 0x00,                        // GCT flag, bg, PAR
+      0xFF,0x00,0x00, 0x00,0xFF,0x00,          // GCT
+      0x2C, 0x00,0x00,0x00,0x00, 0x10,0x00,0x10,0x00, 0x00,
+      0x02, 0x02, 0x44, 0x01, 0x00,
+      0x3B
+    ]);
+    demo.push(new File([gif], 'demo_16x16.gif', {type:'image/gif'}));
+  }
+
+  /* BMP — собираем вручную */
+  {
+    const w = 32, h = 32;
+    const rowSize = Math.ceil(w * 3 / 4) * 4;
+    const pixelDataSize = rowSize * h;
+    const fileSize = 54 + pixelDataSize;
+    const buf = new ArrayBuffer(fileSize);
+    const dv = new DataView(buf);
+    const u8 = new Uint8Array(buf);
+    u8[0] = 0x42; u8[1] = 0x4D;             // "BM"
+    dv.setUint32(2, fileSize, true);
+    dv.setUint32(10, 54, true);             // pixel offset
+    dv.setUint32(14, 40, true);             // DIB header size
+    dv.setInt32(18, w, true);
+    dv.setInt32(22, h, true);
+    dv.setUint16(26, 1, true);
+    dv.setUint16(28, 24, true);
+    dv.setUint32(30, 0, true);
+    dv.setUint32(34, pixelDataSize, true);
+    dv.setInt32(38, 2835, true);            // 72 dpi
+    dv.setInt32(42, 2835, true);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const off = 54 + y * rowSize + x * 3;
+        u8[off]     = (x * 8) & 0xFF;
+        u8[off + 1] = (y * 8) & 0xFF;
+        u8[off + 2] = 200;
+      }
+    }
+    demo.push(new File([buf], 'demo_32x32.bmp', {type:'image/bmp'}));
+  }
+
+  /* TIFF — минимальный валидный little-endian */
+  {
+    const entries = [
+      {tag: 256, type: 3, cnt: 1, val: 100},  // width
+      {tag: 257, type: 3, cnt: 1, val: 100},  // height
+      {tag: 258, type: 3, cnt: 1, val: 8},    // bitsPerSample
+      {tag: 259, type: 3, cnt: 1, val: 1},    // compression = none
+      {tag: 262, type: 3, cnt: 1, val: 1}     // photometric
+    ];
+    const ifdSize = 2 + entries.length * 12 + 4;
+    const buf = new ArrayBuffer(8 + ifdSize);
+    const dv = new DataView(buf);
+    const u8 = new Uint8Array(buf);
+    u8[0] = 0x49; u8[1] = 0x49;             // II
+    dv.setUint16(2, 42, true);
+    dv.setUint32(4, 8, true);               // IFD offset
+    dv.setUint16(8, entries.length, true);
+    let off = 10;
+    entries.forEach(e => {
+      dv.setUint16(off, e.tag, true);
+      dv.setUint16(off + 2, e.type, true);
+      dv.setUint32(off + 4, e.cnt, true);
+      dv.setUint16(off + 8, e.val, true);
+      dv.setUint16(off + 10, 0, true);
+      off += 12;
+    });
+    dv.setUint32(off, 0, true);
+    demo.push(new File([buf], 'demo_100x100.tif', {type:'image/tiff'}));
+  }
+
+  /* PCX — минимальный 8-bit, 1 plane */
+  {
+    const w = 16, h = 16, headerSize = 128, bpl = w;
+    const dataSize = bpl * h;
+    const buf = new ArrayBuffer(headerSize + dataSize + 769);
+    const dv = new DataView(buf);
+    const u8 = new Uint8Array(buf);
+    u8[0] = 0x0A;
+    u8[1] = 5;
+    u8[2] = 0;                              // no encoding
+    u8[3] = 8;
+    dv.setUint16(4, 0, true);
+    dv.setUint16(6, 0, true);
+    dv.setUint16(8, w - 1, true);
+    dv.setUint16(10, h - 1, true);
+    dv.setUint16(12, 72, true);
+    dv.setUint16(14, 72, true);
+    u8[65] = 1;                             // planes
+    dv.setUint16(66, bpl, true);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        u8[headerSize + y * bpl + x] = (x * 16) & 0xFF;
+      }
+    }
+    u8[buf.byteLength - 769] = 0x0C;
+    for (let i = 0; i < 256; i++) {
+      const o = buf.byteLength - 768 + i * 3;
+      u8[o] = i;
+      u8[o + 1] = 255 - i;
+      u8[o + 2] = 128;
+    }
+    demo.push(new File([buf], 'demo_16x16.pcx', {type:'image/pcx'}));
+  }
+
+  await addFiles(demo);
+  updateStatus(`Демо-набор Lab#2 загружен (${demo.length} файлов)`);
+}
+
+/* ---------- Drag & Drop ---------- */
+async function traverseEntry(entry) {
+  if (entry.isFile) {
+    const f = await new Promise((res, rej) => entry.file(res, rej));
+    return [f];
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const out = [];
+    let batch;
+    do {
+      batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+      for (const e of batch) out.push(...(await traverseEntry(e)));
+    } while (batch.length > 0);
+    return out;
+  }
+  return [];
+}
+
+function setupDragDrop() {
+  const dz = $('dropzone');
+  ['dragenter', 'dragover'].forEach(ev =>
+    dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+  ['dragleave', 'dragend', 'drop'].forEach(ev =>
+    dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+
+  dz.addEventListener('drop', async e => {
+    e.preventDefault();
+    const items = e.dataTransfer.items;
+    if (items && items.length && items[0].webkitGetAsEntry) {
+      const promises = [];
+      for (const item of items) {
+        const entry = item.webkitGetAsEntry();
+        if (entry) promises.push(traverseEntry(entry));
+        else if (item.kind === 'file') promises.push(Promise.resolve([item.getAsFile()]));
+      }
+      const all = (await Promise.all(promises)).flat().filter(Boolean);
+      await addFiles(all);
+    } else if (e.dataTransfer.files) {
+      await addFiles(e.dataTransfer.files);
+    }
+  });
+}
+
+/* ---------- Панель статуса/тулбара ---------- */
+function updateStatus(text, isError) {
+  $('statusText').textContent = text;
+  $('statusTitle').textContent = isError ? 'Ошибка' : 'Готово';
+}
+
+function updateToolbarInfo() {
+  const n = state.files.length;
+  if (!n) { $('toolbarInfo').textContent = 'Нет файлов'; return; }
+  const byFmt = {};
+  state.files.forEach(m => { byFmt[m.format] = (byFmt[m.format] || 0) + 1; });
+  const detail = Object.entries(byFmt).map(([k, v]) => `${k}:${v}`).join(' • ');
+  $('toolbarInfo').textContent = `${n} файлов — ${detail}`;
+}
+
+/* ---------- Очистка ---------- */
+function clearAll() {
+  state.files = [];
+  state.selected = null;
+  renderTable();
+  updateToolbarInfo();
+  ['bFile','bFormat','bSize','bDims','bDpi','bDepth','bComp'].forEach(id => $(id).textContent = '—');
+  $('dqtGrid').innerHTML = '<div class="placeholder">Нет данных DQT (только для JPEG)</div>';
+  $('paletteGrid').innerHTML = '<div class="placeholder">Палитра не используется</div>';
+  $('headerDump').textContent = '—';
+  updateStatus('Список очищен');
+}
+
+/* ---------- Инициализация ---------- */
+(function init() {
+  $('btnFiles').addEventListener('click', () => $('inputFiles').click());
+  $('btnFolder').addEventListener('click', () => $('inputFolder').click());
+  $('btnDemo').addEventListener('click', () => loadDemo().catch(e => updateStatus('Ошибка демо: ' + e.message, true)));
+  $('btnCsv').addEventListener('click', exportCsv);
+  $('btnClear').addEventListener('click', clearAll);
+
+  $('inputFiles').addEventListener('change', e => {
+    addFiles(e.target.files).finally(() => e.target.value = '');
+  });
+  $('inputFolder').addEventListener('change', e => {
+    addFiles(e.target.files).finally(() => e.target.value = '');
+  });
+
+  setupDragDrop();
+  updateToolbarInfo();
+})();
+</script>
+</body>
+</html>
